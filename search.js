@@ -278,28 +278,34 @@ export async function RunSceneSearch(isAuto = false)
 		return false;
 	}
 
-	// Collect the most recent non-hidden messages as context.
-	// Scene messages contribute their header + body without the internal delimiter.
+	// Collect the most recent messages as context, walking from the bottom of
+	// the chat (depth 0) up to the depth limit. The first summarized scene
+	// message reached ends the walk: it is included (header + body) and
+	// nothing above it, so older scenes never leak into the context. If the
+	// limit is reached on normal messages alone, no scene is sent.
 	const depth = Math.max(0, Number(ilsSettings.searchMsgDepth) || 0);
 	const contextMessages = [];
-	for (let i = stContext.chat.length - 1; i >= 0 && contextMessages.length < depth; --i)
+	let normalCount = 0;
+	for (let i = stContext.chat.length - 1; i >= 0; --i)
 	{
 		const msg = stContext.chat[i];
 		if (msg.is_system || !msg.mes || msg.mes.trim() === "")
 			continue;
 
-		let text;
 		if (HasOriginalMessages(msg))
 		{
+			// Scene reached: include only this scene and stop
 			const { header, body } = SplitSceneMes(msg.mes);
-			text = (header !== "" ? header + "\n" : "") + body;
-		}
-		else
-		{
-			text = msg.mes;
+			const text = (header !== "" ? header + "\n" : "") + body;
+			contextMessages.unshift({ content: text.trim(), role: msg.is_user ? "user" : "assistant" });
+			break;
 		}
 
-		contextMessages.unshift({ content: text.trim(), role: msg.is_user ? "user" : "assistant" });
+		contextMessages.unshift({ content: msg.mes.trim(), role: msg.is_user ? "user" : "assistant" });
+		++normalCount;
+
+		if (normalCount >= depth)
+			break;
 	}
 
 	ilsInstance.operationLock = true;
