@@ -9,7 +9,6 @@ const kDefaultSettings = Object.freeze({
 	endPrompt: "",
 	headerPrompt: "Undefined",
 	abstractPrompt: "Undefined",
-	keywordsPrompt: "Undefined",
 	searchPrompt: "Undefined",
 	searchProfileName: "<None>",
 	searchMsgDepth: 20,
@@ -160,10 +159,6 @@ export async function LoadSettings(stContext, index)
 				activeSettings.abstractPrompt = defaultsJson.defaultAbstractPrompt;
 				break;
 
-			case "keywordsPrompt":
-				activeSettings.keywordsPrompt = defaultsJson.defaultKeywordsPrompt;
-				break;
-
 			case "searchPrompt":
 				activeSettings.searchPrompt = defaultsJson.defaultSearchPrompt;
 				break;
@@ -275,9 +270,6 @@ export async function OnSettingChanged(event)
 			break;
 		case "ils_setting_prompt_abstract":
 			gSettings.abstractPrompt = val;
-			break;
-		case "ils_setting_prompt_keywords":
-			gSettings.keywordsPrompt = val;
 			break;
 		case "ils_setting_search_prompt":
 			gSettings.searchPrompt = val;
@@ -524,7 +516,6 @@ export async function UpdateSettingsUI()
 	$("#ils_setting_prompt_end").val(gSettings.endPrompt);
 	$("#ils_setting_prompt_header").val(gSettings.headerPrompt);
 	$("#ils_setting_prompt_abstract").val(gSettings.abstractPrompt);
-	$("#ils_setting_prompt_keywords").val(gSettings.keywordsPrompt);
 	$("#ils_setting_search_prompt").val(gSettings.searchPrompt);
 	$("#ils_setting_search_msg_depth").val(gSettings.searchMsgDepth);
 	$("#ils_setting_auto_search_msg_depth").val(gSettings.autoSearchMessageDepth);
@@ -774,7 +765,6 @@ export function SetupOnSettingChangeEvents()
 	$("#ils_setting_prompt_end").on("input", Debounce(OnSettingChanged, 500));
 	$("#ils_setting_prompt_header").on("input", Debounce(OnSettingChanged, 500));
 	$("#ils_setting_prompt_abstract").on("input", Debounce(OnSettingChanged, 500));
-	$("#ils_setting_prompt_keywords").on("input", Debounce(OnSettingChanged, 500));
 	$("#ils_setting_search_prompt").on("input", Debounce(OnSettingChanged, 500));
 	$("#ils_setting_search_profile").on("input", OnSettingChanged);
 	$("#ils_setting_search_msg_depth").on("input", OnSettingChanged);

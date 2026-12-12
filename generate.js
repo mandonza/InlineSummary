@@ -66,10 +66,6 @@ export function BuildStructureInstruction(ilsSettings)
 		? ilsSettings.abstractPrompt.trim()
 		: "One succinct sentence describing the scene, maximum 25 words. Do not repeat the summary body.";
 
-	const keywordsPrompt = (typeof ilsSettings?.keywordsPrompt === "string" && ilsSettings.keywordsPrompt.trim() !== "")
-		? ilsSettings.keywordsPrompt.trim()
-		: "A comma-separated list of distinctive keywords this scene can be found by later: proper names, unique objects, locations, titles, epithets. Use rare or name-like words only, never common words. Maximum 10 keywords.";
-
 	return [
 		"Respond with a single JSON object and nothing else. No markdown, no code fences, no commentary.",
 		'Format: {"Header": "...", "Abstract": "...", "Summary": "...", "Keywords": "..."}',
@@ -77,7 +73,7 @@ export function BuildStructureInstruction(ilsSettings)
 		'"Header": ' + headerPrompt,
 		'"Abstract": ' + abstractPrompt,
 		'"Summary": The detailed summary body, following the summary instructions above.',
-		'"Keywords": ' + keywordsPrompt,
+		'"Keywords": A comma-separated list of distinctive keywords this scene can be found by later: proper names, unique objects, locations, titles, epithets. Use rare or name-like words only, never common words like "door", "walk" or "night". Maximum 10 keywords.',
 		"",
 		'All values must be plain text strings, escape quotes and newlines inside strings as \\" and \\n. Do not include the header or abstract inside the summary body.',
 	].join("\n");
