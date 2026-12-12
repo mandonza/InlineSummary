@@ -170,6 +170,7 @@ export function BuildSearchStructureInstruction()
 		'Format: [{"index": <message index number>, "reason": "<very short reason>"}]',
 		"",
 		"Each selected scene must use the exact message index from the candidate list. Do not invent indexes.",
+		'The "(~Nt)" suffix on each candidate is the approximate token cost of including that scene. Take this cost into account when selecting scenes.',
 		'Each "reason" must be a single short sentence, maximum 75 characters.',
 		"If no scenes are relevant to the current moment of the story, respond with an empty array: []",
 	].join("\n");
@@ -191,7 +192,10 @@ export function MakeSearchPrompt(scenes, contextMessages, ilsSettings)
 	// Candidate list
 	let sceneList = "";
 	for (const scene of scenes)
-		sceneList += `Message #${scene.msgIndex}: ${scene.abstract}\n`;
+	{
+		const tokenLabel = Number.isFinite(scene.tokens) ? ` (~${scene.tokens}t)` : "";
+		sceneList += `Message #${scene.msgIndex}${tokenLabel}: ${scene.abstract}\n`;
+	}
 
 	parts.push("<Candidate_Scenes>\n" + sceneList.trim() + "\n</Candidate_Scenes>");
 

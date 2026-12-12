@@ -268,7 +268,7 @@ export async function RunSceneSearch(isAuto = false)
 
 		const abstract = (typeof msg[kExtraDataKey]?.[kAbstractKey] === "string") ? msg[kExtraDataKey][kAbstractKey].trim() : "";
 		if (abstract !== "")
-			scenes.push({ msgIndex: i, abstract });
+			scenes.push({ msgIndex: i, abstract, tokens: Number(msg.extra?.token_count) || 0 });
 	}
 
 	if (scenes.length === 0)
