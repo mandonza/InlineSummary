@@ -119,14 +119,16 @@ export function InjectScenePanel()
 	const updateAutoButton = () =>
 	{
 		const mode = GetAutoSearchMode();
-		const modeNames = {
-			off: "off",
-			everyTurn: "every turn",
-			afterMessages: "after N messages",
-			keywords: "on keyword match",
+		const modeInfo = {
+			off: { icon: "fa-ban", name: "off" },
+			everyTurn: { icon: "fa-rotate", name: "every turn" },
+			afterMessages: { icon: "fa-list-ol", name: "after N messages" },
+			keywords: { icon: "fa-key", name: "on keyword match" },
 		};
+		const info = modeInfo[mode] ?? modeInfo.off;
+		$('#ils_scene_auto_btn').find('i').attr('class', "fa-solid " + info.icon);
 		$('#ils_scene_auto_btn').toggleClass('ils_auto_active', mode !== "off");
-		$('#ils_scene_auto_btn').attr('title', "Automatic scene search: " + (modeNames[mode] ?? mode));
+		$('#ils_scene_auto_btn').attr('title', "Automatic scene search: " + info.name);
 		autoMenu.find('.ils_scene_auto_option').each(function()
 		{
 			$(this).toggleClass('ils_auto_selected', $(this).attr('data-mode') === mode);

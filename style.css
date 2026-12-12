@@ -369,14 +369,78 @@ So instead python scirpt generates equivalent style that can be used instead, th
 	overflow-y: auto;
 }
 
-#ils_scene_search_btn {
+.ils_scene_panel_bottom {
 	display: flex;
+	flex-direction: row;
+	flex-wrap: nowrap;
+	align-items: stretch;
+	gap: 4px;
+	margin-top: 6px;
+	position: relative;
+	flex: 0 0 auto;
+	width: 100%;
+}
+
+#ils_scene_search_btn {
+	display: inline-flex;
 	justify-content: center;
 	align-items: center;
 	gap: 6px;
-	margin-top: 6px;
 	padding: 6px;
+	flex: 1 1 auto;
+	min-width: 0;
+	width: auto;
+}
+
+#ils_scene_auto_btn {
+	display: inline-flex;
+	justify-content: center;
+	align-items: center;
+	gap: 4px;
+	padding: 6px 8px;
 	flex: 0 0 auto;
+	width: auto;
+	white-space: nowrap;
+	opacity: 0.6;
+}
+
+#ils_scene_auto_btn.ils_auto_active {
+	opacity: 1;
+	color: var(--SmartThemeEmColor);
+}
+
+.ils_scene_auto_menu {
+	position: absolute;
+	bottom: calc(100% + 4px);
+	right: 0;
+	display: flex;
+	flex-direction: column;
+	min-width: 180px;
+	background-color: var(--SmartThemeBlurTintColor);
+	border: 1px solid var(--SmartThemeBorderColor);
+	border-radius: 8px;
+	padding: 4px;
+	z-index: 5000;
+	backdrop-filter: blur(var(--SmartThemeBlurStrength));
+}
+
+.ils_scene_auto_option {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	padding: 5px 8px;
+	border-radius: 5px;
+	white-space: nowrap;
+	cursor: pointer;
+}
+
+.ils_scene_auto_option:hover {
+	background-color: var(--black30a);
+}
+
+.ils_scene_auto_option.ils_auto_selected {
+	color: var(--SmartThemeEmColor);
+	font-weight: 600;
 }
 
 .ils_scene_panel_row {
