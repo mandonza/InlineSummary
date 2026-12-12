@@ -1664,9 +1664,6 @@ async function OnChatChanged(data)
 
 	ClearSelection(stContext);
 
-	// Scene search results are session-only
-	ilsInstance.searchReasons = {};
-
 	// Legacy Recovery
 	if (ilsSettings.doLegacyRecovery)
 	{

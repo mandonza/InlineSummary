@@ -163,7 +163,7 @@ export function BuildSearchStructureInstruction()
 		'Format: [{"index": <message index number>, "reason": "<very short reason>"}]',
 		"",
 		"Each selected scene must use the exact message index from the candidate list. Do not invent indexes.",
-		'Each "reason" must be a single short sentence, maximum 10 words.',
+		'Each "reason" must be a single short sentence, maximum 75 characters.',
 		"If no scenes are relevant to the current moment of the story, respond with an empty array: []",
 	].join("\n");
 }
