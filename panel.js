@@ -178,9 +178,8 @@ export function RebuildScenePanel()
 			? label.textContent + "\n\n" + abstract
 			: label.textContent;
 
-		const searchReason = ilsInstance.searchReasons?.[i];
-		if (searchReason)
-			tooltip += "\n\n" + searchReason;
+		if (ilsInstance.searchReasons && Object.prototype.hasOwnProperty.call(ilsInstance.searchReasons, i))
+			tooltip += "\n\n" + (ilsInstance.searchReasons[i] || "(no reason given)");
 
 		label.title = tooltip;
 

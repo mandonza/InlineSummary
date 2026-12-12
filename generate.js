@@ -220,17 +220,29 @@ export function ParseSearchResponse(rawText)
 		if (!Array.isArray(data))
 			return null;
 
+		// Case-insensitive key lookup, LLMs often return "Index"/"Reason"
+		const getField = (obj, key) =>
+		{
+			for (const k of Object.keys(obj))
+			{
+				if (k.toLowerCase() === key)
+					return obj[k];
+			}
+			return undefined;
+		};
+
 		const entries = [];
 		for (const item of data)
 		{
 			if (!item || typeof item !== "object")
 				continue;
 
-			const index = Number(item.index);
+			const index = Number(getField(item, "index"));
 			if (!Number.isInteger(index))
 				continue;
 
-			const reason = (typeof item.reason === "string") ? item.reason.trim() : "";
+			const rawReason = getField(item, "reason");
+			const reason = (typeof rawReason === "string") ? rawReason.trim() : "";
 			entries.push({ index, reason });
 		}
 		return entries;
@@ -259,9 +271,9 @@ export function ParseSearchResponse(rawText)
 		catch { /* fall through */ }
 	}
 
-	// Lenient per-entry regex fallback
+	// Lenient per-entry regex fallback (case-insensitive keys)
 	const entries = [];
-	const entryRegex = /\{\s*"index"\s*:\s*(-?\d+)\s*,\s*"reason"\s*:\s*"((?:\\.|[^"\\])*)"\s*\}/gi;
+	const entryRegex = /\{\s*"[Ii]ndex"\s*:\s*(-?\d+)\s*,\s*"[Rr]eason"\s*:\s*"((?:\\.|[^"\\])*)"\s*\}/gi;
 	let match;
 	while ((match = entryRegex.exec(candidate)) !== null)
 	{
