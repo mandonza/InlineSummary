@@ -68,12 +68,11 @@ export function BuildStructureInstruction(ilsSettings)
 
 	return [
 		"Respond with a single JSON object and nothing else. No markdown, no code fences, no commentary.",
-		'Format: {"Header": "...", "Abstract": "...", "Summary": "...", "Keywords": "..."}',
+		'Format: {"Header": "...", "Abstract": "...", "Summary": "..."}',
 		"",
 		'"Header": ' + headerPrompt,
 		'"Abstract": ' + abstractPrompt,
 		'"Summary": The detailed summary body, following the summary instructions above.',
-		'"Keywords": A comma-separated list of distinctive keywords this scene can be found by later: proper names, unique objects, locations, titles, epithets. Use rare or name-like words only, never common words like "door", "walk" or "night". Maximum 10 keywords.',
 		"",
 		'All values must be plain text strings, escape quotes and newlines inside strings as \\" and \\n. Do not include the header or abstract inside the summary body.',
 	].join("\n");
@@ -84,7 +83,7 @@ export function BuildStructureInstruction(ilsSettings)
 export function ParseStructuredSceneResponse(rawText)
 {
 	const fullText = String(rawText ?? "");
-	const result = { header: "", body: "", abstract: "", keywords: "" };
+	const result = { header: "", body: "", abstract: "" };
 
 	let candidate = fullText.trim();
 
@@ -122,7 +121,6 @@ export function ParseStructuredSceneResponse(rawText)
 			result.header = (typeof obj.Header === "string") ? obj.Header : "";
 			result.abstract = (typeof obj.Abstract === "string") ? obj.Abstract : "";
 			result.body = (typeof obj.Summary === "string") ? obj.Summary : ((typeof obj.Body === "string") ? obj.Body : "");
-			result.keywords = (typeof obj.Keywords === "string") ? obj.Keywords : "";
 			return true;
 		}
 
@@ -144,12 +142,11 @@ export function ParseStructuredSceneResponse(rawText)
 		result.header = getValue("Header");
 		result.abstract = getValue("Abstract");
 		result.body = getValue("Summary") || getValue("Body");
-		result.keywords = getValue("Keywords");
 	}
 
 	// Total failure -> body only, nothing lost
 	if (!result.header && !result.abstract && !result.body)
-		return { header: "", body: fullText, abstract: "", keywords: "" };
+		return { header: "", body: fullText, abstract: "" };
 
 	return result;
 }

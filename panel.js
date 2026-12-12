@@ -22,12 +22,6 @@ import
 
 import
 {
-	GetAutoSearchMode,
-	SetAutoSearchMode,
-} from './settings.js';
-
-import
-{
 	RunSceneSearch
 } from './search.js';
 
@@ -63,21 +57,9 @@ export function InjectScenePanel()
 				<div id="ils_scene_panel_pin" class="interactable fa-solid fa-thumbtack" title="Pin panel open"></div>
 			</div>
 			<div id="ils_scene_panel_scroll" class="scrollableInner"></div>
-			<div class="ils_scene_panel_bottom">
-				<div id="ils_scene_search_btn" class="menu_button menu_button_icon interactable" title="Ask the LLM which scenes are relevant to the current moment and show only those">
-					<i class="fa-solid fa-magnifying-glass"></i>
-					<span>Find Relevant Scenes</span>
-				</div>
-				<div id="ils_scene_auto_btn" class="menu_button menu_button_icon interactable" title="Automatic scene search: off">
-					<i class="fa-solid fa-bolt"></i>
-					<span>Auto</span>
-				</div>
-				<div id="ils_scene_auto_menu" class="ils_scene_auto_menu" style="display:none">
-					<div class="ils_scene_auto_option interactable" data-mode="off"><i class="fa-solid fa-ban"></i> Off (manual only)</div>
-					<div class="ils_scene_auto_option interactable" data-mode="everyTurn"><i class="fa-solid fa-rotate"></i> Every turn</div>
-					<div class="ils_scene_auto_option interactable" data-mode="afterMessages"><i class="fa-solid fa-list-ol"></i> After N messages</div>
-					<div class="ils_scene_auto_option interactable" data-mode="keywords"><i class="fa-solid fa-key"></i> On keyword match</div>
-				</div>
+			<div id="ils_scene_search_btn" class="menu_button menu_button_icon interactable" title="Ask the LLM which scenes are relevant to the current moment and show only those">
+				<i class="fa-solid fa-magnifying-glass"></i>
+				<span>Find Relevant Scenes</span>
 			</div>
 		</div>`;
 
@@ -113,51 +95,6 @@ export function InjectScenePanel()
 	{
 		RunSceneSearch();
 	});
-
-	// Auto search mode selector
-	const autoMenu = $('#ils_scene_auto_menu');
-	const updateAutoButton = () =>
-	{
-		const mode = GetAutoSearchMode();
-		const modeNames = {
-			off: "off",
-			everyTurn: "every turn",
-			afterMessages: "after N messages",
-			keywords: "on keyword match",
-		};
-		$('#ils_scene_auto_btn').toggleClass('ils_auto_active', mode !== "off");
-		$('#ils_scene_auto_btn').attr('title', "Automatic scene search: " + (modeNames[mode] ?? mode));
-		autoMenu.find('.ils_scene_auto_option').each(function()
-		{
-			$(this).toggleClass('ils_auto_selected', $(this).attr('data-mode') === mode);
-		});
-	};
-
-	$('#ils_scene_auto_btn').on('click', function(e)
-	{
-		autoMenu.toggle();
-		e.stopPropagation();
-	});
-
-	autoMenu.find('.ils_scene_auto_option').on('click', async function(e)
-	{
-		await SetAutoSearchMode($(this).attr('data-mode'));
-		updateAutoButton();
-		autoMenu.hide();
-		e.stopPropagation();
-	});
-
-	// Close the menu when clicking anywhere else
-	$(document).on('click', function(e)
-	{
-		if (!autoMenu.is(':visible'))
-			return;
-		if ($(e.target).closest('#ils_scene_auto_menu, #ils_scene_auto_btn').length)
-			return;
-		autoMenu.hide();
-	});
-
-	updateAutoButton();
 
 	gPanelInjected = true;
 }

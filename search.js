@@ -18,7 +18,6 @@ import
 import
 {
 	GetCurrentSettings,
-	GetAutoSearchMode,
 } from './settings.js';
 
 import
@@ -42,125 +41,16 @@ import
 } from './panel.js';
 
 // =========================
-// Auto Search Gate
-// =========================
-
-function NormalizeMatchText(text)
-{
-	return String(text ?? "")
-		.toLowerCase()
-		.replace(/[^a-z0-9\s']/g, " ")
-		.replace(/\s+/g, " ");
-}
-
-// True if any keyword of any hidden scene matches the messages added since the last search.
-function KeywordMatchTriggered(stContext, ilsInstance)
-{
-	const chat = stContext.chat;
-	const baseline = Number(ilsInstance.autoSearchLastMsgCount);
-	const startIndex = Number.isFinite(baseline) ? Math.max(0, Math.min(baseline, chat.length)) : 0;
-
-	if (startIndex >= chat.length)
-		return false;
-
-	const deltaText = NormalizeMatchText(chat.slice(startIndex).map(msg =>
-	{
-		if (HasOriginalMessages(msg))
-		{
-			const { header, body } = SplitSceneMes(msg.mes);
-			return (header !== "" ? header + " " : "") + body;
-		}
-		return msg.mes;
-	}).join(" "));
-
-	if (deltaText === "")
-		return false;
-
-	for (const msg of chat)
-	{
-		// Only hidden scenes matter: visible ones need no trigger
-		if (!HasOriginalMessages(msg) || !msg.is_system)
-			continue;
-
-		// Scenes with empty keywords are ignored for the keyword check
-		const keywordsRaw = (typeof msg[kExtraDataKey]?.[kKeywordsKey] === "string") ? msg[kExtraDataKey][kKeywordsKey] : "";
-		for (const rawKeyword of keywordsRaw.split(","))
-		{
-			const keyword = NormalizeMatchText(rawKeyword);
-			if (keyword === "")
-				continue;
-
-			const boundaryRegex = new RegExp(`(^|\\s)${keyword.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}($|\\s)`);
-			if (boundaryRegex.test(deltaText))
-				return true;
-		}
-	}
-
-	return false;
-}
-
-// Evaluates the auto search gate. Called (blocking) from GENERATION_STARTED
-// for new user message sends only.
-export async function OnAutoSceneSearchTrigger()
-{
-	const mode = GetAutoSearchMode();
-	if (mode === "off")
-		return;
-
-	const ilsInstance = GetILSInstance();
-	const stContext = SillyTavern.getContext();
-	const ilsSettings = GetCurrentSettings();
-
-	// Count this send
-	ilsInstance.autoSearchSends = (Number(ilsInstance.autoSearchSends) || 0) + 1;
-
-	// Ensure baselines exist
-	ilsInstance.autoSearchLastMsgCount ??= stContext.chat.length;
-
-	const messagesSinceSearch = Math.max(0, stContext.chat.length - Number(ilsInstance.autoSearchLastMsgCount));
-
-	let shouldSearch = false;
-	switch (mode)
-	{
-		case "everyTurn":
-			shouldSearch = true;
-			break;
-		case "afterMessages":
-			shouldSearch = messagesSinceSearch >= Math.max(1, Number(ilsSettings.autoSearchMessageDepth) || 10);
-			break;
-		case "keywords":
-			shouldSearch = KeywordMatchTriggered(stContext, ilsInstance);
-			break;
-	}
-
-	// Staleness fallback: force a search after too many sends without one
-	const staleness = Math.max(0, Number(ilsSettings.autoSearchStalenessDepth) || 0);
-	if (!shouldSearch && staleness > 0 && ilsInstance.autoSearchSends >= staleness)
-		shouldSearch = true;
-
-	if (!shouldSearch)
-		return;
-
-	await RunSceneSearch(true);
-}
-
-// =========================
 // AI Scene Search Main
 // =========================
 
-function UpdateSearchBaselines(stContext, ilsInstance)
-{
-	ilsInstance.autoSearchLastMsgCount = stContext.chat.length;
-	ilsInstance.autoSearchSends = 0;
-}
-
 // Selects which scenes are relevant to the current moment of the story and
 // makes exactly those visible (all other scenes hidden, normal messages untouched).
-export async function RunSceneSearch(isAuto = false)
+export async function RunSceneSearch()
 {
 	const ilsInstance = GetILSInstance();
 	if (IsOperationLockEngaged())
-		return false;
+		return;
 
 	const stContext = SillyTavern.getContext();
 	const ilsSettings = GetCurrentSettings();
@@ -181,9 +71,8 @@ export async function RunSceneSearch(isAuto = false)
 
 	if (scenes.length === 0)
 	{
-		if (!isAuto)
-			ShowWarning("No scenes with abstracts to search.\n(Generate summaries first, legacy scenes without abstracts are skipped.)");
-		return false;
+		ShowWarning("No scenes with abstracts to search.\n(Generate summaries first, legacy scenes without abstracts are skipped.)");
+		return;
 	}
 
 	// Collect the most recent non-hidden messages as context.
@@ -247,7 +136,7 @@ export async function RunSceneSearch(isAuto = false)
 					reasons[entry.index] = entry.reason;
 			}
 
-			// Session-only selection reasons (removed when manually unpicked or by a later search)
+			// Session-only selection reasons (cleared on chat change or manual eye toggle)
 			ilsInstance.searchReasons = reasons;
 
 			// Apply: selected scenes visible, all other scenes hidden, normal messages untouched
@@ -263,7 +152,6 @@ export async function RunSceneSearch(isAuto = false)
 
 			await stContext.saveChat();
 			RebuildScenePanel();
-			UpdateSearchBaselines(stContext, ilsInstance);
 
 			const selectedCount = Object.keys(reasons).length;
 			if (selectedCount === 0)

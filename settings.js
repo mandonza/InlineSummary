@@ -12,9 +12,6 @@ const kDefaultSettings = Object.freeze({
 	searchPrompt: "Undefined",
 	searchProfileName: "<None>",
 	searchMsgDepth: 20,
-	autoSearchMode: "off",
-	autoSearchMessageDepth: 10,
-	autoSearchStalenessDepth: 30,
 	historicalContexDepth: -1,
 	historicalContextStartMarker: "<Historical_Context>",
 	historicalContextEndMarker: "</Historical_Context>",
@@ -73,23 +70,6 @@ export function IsAlternativeSettingsUsed(index)
 export function GetCurrentSettingsName()
 {
 	return gSpName;
-}
-
-const kAutoSearchModes = ["off", "everyTurn", "afterMessages", "keywords"];
-
-export function GetAutoSearchMode()
-{
-	return kAutoSearchModes.includes(gSettings.autoSearchMode) ? gSettings.autoSearchMode : "off";
-}
-
-export async function SetAutoSearchMode(mode)
-{
-	if (!kAutoSearchModes.includes(mode))
-		return;
-
-	gSettings.autoSearchMode = mode;
-	const stContext = SillyTavern.getContext();
-	stContext.saveSettingsDebounced();
 }
 
 // =========================
@@ -281,18 +261,6 @@ export async function OnSettingChanged(event)
 			{
 				const parsed = parseInt(val, 10);
 				gSettings.searchMsgDepth = Number.isNaN(parsed) ? 20 : Math.max(0, parsed);
-			}
-			break;
-		case "ils_setting_auto_search_msg_depth":
-			{
-				const parsed = parseInt(val, 10);
-				gSettings.autoSearchMessageDepth = Number.isNaN(parsed) ? 10 : Math.max(1, parsed);
-			}
-			break;
-		case "ils_setting_auto_search_staleness_depth":
-			{
-				const parsed = parseInt(val, 10);
-				gSettings.autoSearchStalenessDepth = Number.isNaN(parsed) ? 30 : Math.max(0, parsed);
 			}
 			break;
 		case "ils_setting_use_different_profile":
@@ -518,8 +486,6 @@ export async function UpdateSettingsUI()
 	$("#ils_setting_prompt_abstract").val(gSettings.abstractPrompt);
 	$("#ils_setting_search_prompt").val(gSettings.searchPrompt);
 	$("#ils_setting_search_msg_depth").val(gSettings.searchMsgDepth);
-	$("#ils_setting_auto_search_msg_depth").val(gSettings.autoSearchMessageDepth);
-	$("#ils_setting_auto_search_staleness_depth").val(gSettings.autoSearchStalenessDepth);
 	$("#ils_setting_token_limit").val(gSettings.tokenLimit);
 	$("#ils_setting_smr_name_custom_val").val(gSettings.summaryName);
 	$("#ils_setting_auto_scroll").prop("checked", gSettings.autoScroll);
@@ -768,8 +734,6 @@ export function SetupOnSettingChangeEvents()
 	$("#ils_setting_search_prompt").on("input", Debounce(OnSettingChanged, 500));
 	$("#ils_setting_search_profile").on("input", OnSettingChanged);
 	$("#ils_setting_search_msg_depth").on("input", OnSettingChanged);
-	$("#ils_setting_auto_search_msg_depth").on("input", OnSettingChanged);
-	$("#ils_setting_auto_search_staleness_depth").on("input", OnSettingChanged);
 	$("#ils_setting_smr_name_custom_val").on("input", Debounce(OnSettingChanged, 500));
 	$("#ils_setting_token_limit").on("input", OnSettingChanged);
 	$("#ils_setting_use_different_profile").on("change", OnSettingChanged);
