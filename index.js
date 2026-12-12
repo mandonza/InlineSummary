@@ -873,11 +873,27 @@ const kHeaderButtons = [
 // =========================
 // Message Action Button Rendering
 // =========================
+function GetValidMesid(node)
+{
+	// Number(null) and Number("") are both 0 - a .mes element without a valid mesid
+	// must never be treated as message 0, or the first message's data (scene boxes,
+	// hidden mes_text) would be rendered onto every element in the chat.
+	const attr = node.getAttribute("mesid");
+	if (attr === null || attr === "")
+		return NaN;
+
+	const msgId = Number(attr);
+	if (isNaN(msgId) || msgId < 0)
+		return NaN;
+
+	return msgId;
+}
+
 function RefreshAllMessageButtons()
 {
 	document.querySelectorAll(".mes").forEach(node =>
 	{
-		const msgId = Number(node.getAttribute("mesid"));
+		const msgId = GetValidMesid(node);
 		if (!isNaN(msgId))
 			RefreshMessageElements(node, msgId);
 	});
@@ -909,6 +925,12 @@ function RefreshMessageElements(messageDiv, msgIndex)
 	});
 
 	const existingOrigMsgDiv = messageDiv.querySelector(".ils_original_messages_root");
+
+	// Remove a stale scene fields block if it belongs to a different message
+	const existingSceneBlock = messageDiv.querySelector(".ils_scene_fields_block");
+	if (existingSceneBlock && existingSceneBlock.getAttribute("mesid") != msgIndex)
+		existingSceneBlock.remove();
+
 	if (HasOriginalMessages(msgObject))
 	{
 		if (existingOrigMsgDiv)
@@ -1952,9 +1974,18 @@ jQuery(async () =>
 		{
 			for (const m of mutations)
 			{
-				// Native eye toggles change the `is_system` attribute, ST emits no event for hiding
+				// ST re-sets attributes (incl. `is_system`) on message elements after insertion.
+				// Use that as a re-render signal so elements whose mesid was set late self-heal.
+				// Native eye toggles also change the `is_system` attribute; ST emits no event for hiding.
 				if (m.type === "attributes")
 				{
+					if (m.target.classList?.contains("mes"))
+					{
+						const msgId = GetValidMesid(m.target);
+						if (!isNaN(msgId))
+							RefreshMessageElements(m.target, msgId);
+					}
+
 					ilsInstance.debouncedPanelRebuild();
 					continue;
 				}
@@ -1963,7 +1994,7 @@ jQuery(async () =>
 				{
 					if (node.classList?.contains("mes"))
 					{
-						const msgId = Number(node.getAttribute("mesid"));
+						const msgId = GetValidMesid(node);
 						if (!isNaN(msgId))
 							RefreshMessageElements(node, msgId);
 					}
