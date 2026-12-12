@@ -45,6 +45,8 @@ export function InjectScenePanel()
 		</div>
 		<div id="ils-scene-panel" class="drawer-content fillLeft closedDrawer">
 			<div class="ils_scene_panel_toolbar">
+				<div id="ils_scene_panel_title">Scene Index</div>
+				<div id="ils_scene_panel_total" class="ils_total_green" title="Total tokens of scenes included in prompts">~0t</div>
 				<div id="ils_scene_panel_pin" class="interactable fa-solid fa-thumbtack" title="Pin panel open"></div>
 			</div>
 			<div id="ils_scene_panel_scroll" class="scrollableInner"></div>
@@ -133,10 +135,15 @@ export function RebuildScenePanel()
 	const panel = $(scroll);
 	panel.empty();
 
+	let visibleSceneTokens = 0;
+
 	stContext.chat.forEach((msg, i) =>
 	{
 		if (!HasOriginalMessages(msg))
 			return;
+
+		if (!msg.is_system)
+			visibleSceneTokens += Number(msg.extra?.token_count) || 0;
 
 		const row = document.createElement("div");
 		row.className = "ils_scene_panel_row";
@@ -197,5 +204,19 @@ export function RebuildScenePanel()
 		empty.className = "ils_scene_panel_empty";
 		empty.textContent = "No scenes in this chat.";
 		panel.append(empty);
+	}
+
+	// Update the total token display (green < 20k, yellow < 30k, red >= 30k)
+	const totalEl = document.getElementById("ils_scene_panel_total");
+	if (totalEl)
+	{
+		totalEl.textContent = "~" + visibleSceneTokens + "t";
+		totalEl.classList.remove("ils_total_green", "ils_total_yellow", "ils_total_red");
+		if (visibleSceneTokens >= 30000)
+			totalEl.classList.add("ils_total_red");
+		else if (visibleSceneTokens >= 20000)
+			totalEl.classList.add("ils_total_yellow");
+		else
+			totalEl.classList.add("ils_total_green");
 	}
 }

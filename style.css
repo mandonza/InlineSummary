@@ -309,9 +309,38 @@ So instead python scirpt generates equivalent style that can be used instead, th
 
 .ils_scene_panel_toolbar {
 	display: flex;
-	justify-content: flex-end;
-	gap: 4px;
+	align-items: baseline;
+	gap: 6px;
 	margin-bottom: 4px;
+}
+
+/* Same styling as the character card name in ST's character drawer */
+#ils_scene_panel_title {
+	flex: 1;
+	font-weight: bolder;
+	font-size: var(--mainFontSize);
+	color: var(--SmartThemeBodyColor);
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+#ils_scene_panel_total {
+	font-size: calc(var(--mainFontSize) * 0.9);
+	font-weight: 600;
+	white-space: nowrap;
+}
+
+#ils_scene_panel_total.ils_total_green {
+	color: #66bb6a;
+}
+
+#ils_scene_panel_total.ils_total_yellow {
+	color: #ffee58;
+}
+
+#ils_scene_panel_total.ils_total_red {
+	color: #ef5350;
 }
 
 #ils_scene_panel_pin {
