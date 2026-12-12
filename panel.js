@@ -44,6 +44,9 @@ export function InjectScenePanel()
 			<div class="drawer-icon fa-solid fa-list-ul fa-fw closedIcon" title="Scene Index"></div>
 		</div>
 		<div id="ils-scene-panel" class="drawer-content fillLeft closedDrawer">
+			<div class="ils_scene_panel_toolbar">
+				<div id="ils_scene_panel_pin" class="interactable fa-solid fa-thumbtack" title="Pin panel open"></div>
+			</div>
 			<div id="ils_scene_panel_scroll" class="scrollableInner"></div>
 		</div>`;
 
@@ -63,6 +66,15 @@ export function InjectScenePanel()
 					RebuildScenePanel();
 			}
 		}, 50);
+	});
+
+	// Pin toggle: keeps the drawer open when other drawers open or the user clicks elsewhere.
+	// Uses ST's own 'pinnedOpen' / 'drawerPinnedOpen' classes so its auto-close logic respects it.
+	$('#ils_scene_panel_pin').on('click', function()
+	{
+		const pinned = $('#ils-scene-panel').toggleClass('pinnedOpen').hasClass('pinnedOpen');
+		$('#ils-drawer .drawer-icon').toggleClass('drawerPinnedOpen', pinned);
+		$(this).toggleClass('ils_panel_pinned', pinned);
 	});
 
 	gPanelInjected = true;

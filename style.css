@@ -307,10 +307,36 @@ So instead python scirpt generates equivalent style that can be used instead, th
 	padding: 10px;
 }
 
+.ils_scene_panel_toolbar {
+	display: flex;
+	justify-content: flex-end;
+	gap: 4px;
+	margin-bottom: 4px;
+}
+
+#ils_scene_panel_pin {
+	padding: 2px 6px;
+	opacity: 0.6;
+	cursor: pointer;
+}
+
+#ils_scene_panel_pin:hover {
+	opacity: 1;
+}
+
+#ils_scene_panel_pin.ils_panel_pinned {
+	opacity: 1;
+	color: var(--SmartThemeEmColor);
+	transform: rotate(45deg);
+}
+
 #ils_scene_panel_scroll {
 	display: flex;
 	flex-direction: column;
 	gap: 4px;
+	height: auto;
+	flex: 1;
+	min-height: 0;
 	overflow-y: auto;
 }
 
