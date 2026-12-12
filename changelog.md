@@ -5,6 +5,7 @@ Scenes now have a three-field structure: **Header** (title + in-story date/time,
 Each field renders as its own collapsible box with its own edit pencil, so any LLM mistake can be corrected safely. The native edit pencil is hidden on scenes as raw whole-scene editing would break the field structure.<br>
 Legacy scenes keep working as-is and are upgraded automatically when re-summarised.<br>
 Added a Scene Index drawer panel (top bar) listing all top-level scenes with header text, token counts, a jump button, and an eye toggle to exclude a scene from AI prompts while keeping it visible in the UI.<br>
+Added AI Scene Search: a panel button that asks the LLM which scenes are relevant to the current moment of the story (based on scene abstracts and the last N chat messages) and shows only those scenes. Selection reasons are shown in the panel tooltips. Configurable criteria prompt, connection profile, and message depth in the extension settings.<br>
 Added an optional setting to hide swipe buttons on scene summaries.
 
 #### v1.2.3

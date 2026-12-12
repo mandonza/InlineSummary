@@ -9,6 +9,9 @@ const kDefaultSettings = Object.freeze({
 	endPrompt: "",
 	headerPrompt: "Undefined",
 	abstractPrompt: "Undefined",
+	searchPrompt: "Undefined",
+	searchProfileName: "<None>",
+	searchMsgDepth: 20,
 	historicalContexDepth: -1,
 	historicalContextStartMarker: "<Historical_Context>",
 	historicalContextEndMarker: "</Historical_Context>",
@@ -136,6 +139,10 @@ export async function LoadSettings(stContext, index)
 				activeSettings.abstractPrompt = defaultsJson.defaultAbstractPrompt;
 				break;
 
+			case "searchPrompt":
+				activeSettings.searchPrompt = defaultsJson.defaultSearchPrompt;
+				break;
+
 			default:
 				activeSettings[settingKey] = kDefaultSettings[settingKey];
 				break;
@@ -243,6 +250,18 @@ export async function OnSettingChanged(event)
 			break;
 		case "ils_setting_prompt_abstract":
 			gSettings.abstractPrompt = val;
+			break;
+		case "ils_setting_search_prompt":
+			gSettings.searchPrompt = val;
+			break;
+		case "ils_setting_search_profile":
+			gSettings.searchProfileName = val;
+			break;
+		case "ils_setting_search_msg_depth":
+			{
+				const parsed = parseInt(val, 10);
+				gSettings.searchMsgDepth = Number.isNaN(parsed) ? 20 : Math.max(0, parsed);
+			}
 			break;
 		case "ils_setting_use_different_profile":
 			gSettings.useDifferentProfile = event.target.checked;
@@ -465,6 +484,8 @@ export async function UpdateSettingsUI()
 	$("#ils_setting_prompt_end").val(gSettings.endPrompt);
 	$("#ils_setting_prompt_header").val(gSettings.headerPrompt);
 	$("#ils_setting_prompt_abstract").val(gSettings.abstractPrompt);
+	$("#ils_setting_search_prompt").val(gSettings.searchPrompt);
+	$("#ils_setting_search_msg_depth").val(gSettings.searchMsgDepth);
 	$("#ils_setting_token_limit").val(gSettings.tokenLimit);
 	$("#ils_setting_smr_name_custom_val").val(gSettings.summaryName);
 	$("#ils_setting_auto_scroll").prop("checked", gSettings.autoScroll);
@@ -594,6 +615,46 @@ export async function UpdateSettingsUI()
 		ShowError("Failed to populate connection profile dropdown.", e)
 	}
 
+	// Search profile dropdown
+	try
+	{
+		const searchDropdown = $("#ils_setting_search_profile");
+		if (searchDropdown && searchDropdown.length)
+		{
+			searchDropdown.empty();
+			searchDropdown.append($('<option>', { value: '<None>', text: '<None>' }));
+
+			const profileList = JSON.parse(profileListRes.pipe);
+
+			if (Array.isArray(profileList))
+			{
+				for (const profName of profileList)
+					searchDropdown.append($('<option>', { value: profName, text: profName }));
+			}
+
+			if (gSettings.searchProfileName && gSettings.searchProfileName !== "<None>" && profileList && profileList.includes(gSettings.searchProfileName))
+			{
+				searchDropdown.val(gSettings.searchProfileName);
+			}
+			else if (gSettings.searchProfileName !== "<None>")
+			{
+				const missingProfile = gSettings.searchProfileName;
+				gSettings.searchProfileName = "<None>";
+				searchDropdown.val("<None>");
+				stContext.saveSettingsDebounced();
+				ShowWarning("Selected Search Connection Profile: '" + missingProfile + "' not found.\nReverted to <None>.");
+			}
+			else
+			{
+				searchDropdown.val("<None>");
+			}
+		}
+	}
+	catch (e)
+	{
+		ShowError("Failed to populate search connection profile dropdown.", e)
+	}
+
 	const presetManager = stContext.getPresetManager();
 	const apiMode = stContext.mainApi?.toLowerCase();
 
@@ -670,6 +731,9 @@ export function SetupOnSettingChangeEvents()
 	$("#ils_setting_prompt_end").on("input", Debounce(OnSettingChanged, 500));
 	$("#ils_setting_prompt_header").on("input", Debounce(OnSettingChanged, 500));
 	$("#ils_setting_prompt_abstract").on("input", Debounce(OnSettingChanged, 500));
+	$("#ils_setting_search_prompt").on("input", Debounce(OnSettingChanged, 500));
+	$("#ils_setting_search_profile").on("input", OnSettingChanged);
+	$("#ils_setting_search_msg_depth").on("input", OnSettingChanged);
 	$("#ils_setting_smr_name_custom_val").on("input", Debounce(OnSettingChanged, 500));
 	$("#ils_setting_token_limit").on("input", OnSettingChanged);
 	$("#ils_setting_use_different_profile").on("change", OnSettingChanged);

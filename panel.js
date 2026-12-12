@@ -20,6 +20,11 @@ import
 	HasOriginalMessages
 } from './index.js';
 
+import
+{
+	RunSceneSearch
+} from './search.js';
+
 // =========================
 // Panel Injection
 // =========================
@@ -52,6 +57,10 @@ export function InjectScenePanel()
 				<div id="ils_scene_panel_pin" class="interactable fa-solid fa-thumbtack" title="Pin panel open"></div>
 			</div>
 			<div id="ils_scene_panel_scroll" class="scrollableInner"></div>
+			<div id="ils_scene_search_btn" class="menu_button menu_button_icon interactable" title="Ask the LLM which scenes are relevant to the current moment and show only those">
+				<i class="fa-solid fa-magnifying-glass"></i>
+				<span>Find Relevant Scenes</span>
+			</div>
 		</div>`;
 
 	holder.appendChild(drawer);
@@ -79,6 +88,12 @@ export function InjectScenePanel()
 		const pinned = $('#ils-scene-panel').toggleClass('pinnedOpen').hasClass('pinnedOpen');
 		$('#ils-drawer .drawer-icon').toggleClass('drawerPinnedOpen', pinned);
 		$(this).toggleClass('ils_panel_pinned', pinned);
+	});
+
+	// AI Scene Search trigger
+	$('#ils_scene_search_btn').on('click', function()
+	{
+		RunSceneSearch();
 	});
 
 	gPanelInjected = true;
@@ -156,11 +171,18 @@ export function RebuildScenePanel()
 		label.textContent = GetSceneRowLabel(msg);
 
 		// Hover tooltip: header text plus the abstract (if present) so the
-		// scene's content can be recalled without jumping to it.
+		// scene's content can be recalled without jumping to it. A reason from
+		// the last AI scene search is appended below, if one exists.
 		const abstract = (typeof msg[kExtraDataKey]?.[kAbstractKey] === "string") ? msg[kExtraDataKey][kAbstractKey].trim() : "";
-		label.title = abstract
+		let tooltip = abstract
 			? label.textContent + "\n\n" + abstract
 			: label.textContent;
+
+		const searchReason = ilsInstance.searchReasons?.[i];
+		if (searchReason)
+			tooltip += "\n\n" + searchReason;
+
+		label.title = tooltip;
 
 		// Reserved for future AI-search results
 		const matchCol = document.createElement("div");
@@ -179,6 +201,10 @@ export function RebuildScenePanel()
 		{
 			if (IsOperationLockEngaged())
 				return;
+
+			// A manual toggle invalidates the search's reasoning for this scene
+			if (ilsInstance.searchReasons)
+				delete ilsInstance.searchReasons[i];
 
 			msg.is_system = !msg.is_system;
 			$(`.mes[mesid="${i}"]`).attr('is_system', String(msg.is_system));

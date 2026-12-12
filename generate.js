@@ -152,6 +152,128 @@ export function ParseStructuredSceneResponse(rawText)
 }
 
 // =========================
+// AI Scene Search
+// =========================
+
+// App-locked response structure instruction for the scene search.
+export function BuildSearchStructureInstruction()
+{
+	return [
+		"Respond with a single JSON array and nothing else. No markdown, no code fences, no commentary.",
+		'Format: [{"index": <message index number>, "reason": "<very short reason>"}]',
+		"",
+		"Each selected scene must use the exact message index from the candidate list. Do not invent indexes.",
+		'Each "reason" must be a single short sentence, maximum 10 words.',
+		"If no scenes are relevant to the current moment of the story, respond with an empty array: []",
+	].join("\n");
+}
+
+// Composes the AI scene search prompt. `scenes` is [{ msgIndex, abstract }],
+// `contextMessages` is [{ content, role }] of the most recent chat messages.
+export function MakeSearchPrompt(scenes, contextMessages, ilsSettings)
+{
+	const parts = [];
+
+	parts.push("You will be given a list of past scenes of a roleplay or story, each identified by its message index and a short abstract, followed by the most recent messages of the chat.");
+	parts.push("Your task is to decide which of the past scenes are relevant to the current moment of the story.");
+
+	const criteria = (typeof ilsSettings?.searchPrompt === "string") ? ilsSettings.searchPrompt.trim() : "";
+	if (criteria !== "")
+		parts.push("Additional selection criteria:\n" + criteria);
+
+	// Candidate list
+	let sceneList = "";
+	for (const scene of scenes)
+		sceneList += `Message #${scene.msgIndex}: ${scene.abstract}\n`;
+
+	parts.push("<Candidate_Scenes>\n" + sceneList.trim() + "\n</Candidate_Scenes>");
+
+	// Recent chat context
+	let contextText = "";
+	for (const msg of contextMessages)
+		contextText += msg.content + "\n";
+
+	parts.push("<Recent_Messages>\n" + contextText.trim() + "\n</Recent_Messages>");
+
+	// App-locked structure instruction
+	parts.push(BuildSearchStructureInstruction());
+
+	return [{
+		content: parts.join("\n\n"),
+		role: "user",
+	}];
+}
+
+// Tolerant parser for the scene search response. Returns [{ index, reason }];
+// invalid or unknown indexes are dropped by the caller. Total failure returns [].
+export function ParseSearchResponse(rawText)
+{
+	let candidate = String(rawText ?? "").trim();
+
+	// Strip a wrapping code fence if present
+	const fenceMatch = candidate.match(/^```[a-zA-Z0-9_-]*\s*\n([\s\S]*?)\n?\s*```$/);
+	if (fenceMatch)
+		candidate = fenceMatch[1].trim();
+
+	const parseEntries = (data) =>
+	{
+		if (!Array.isArray(data))
+			return null;
+
+		const entries = [];
+		for (const item of data)
+		{
+			if (!item || typeof item !== "object")
+				continue;
+
+			const index = Number(item.index);
+			if (!Number.isInteger(index))
+				continue;
+
+			const reason = (typeof item.reason === "string") ? item.reason.trim() : "";
+			entries.push({ index, reason });
+		}
+		return entries;
+	};
+
+	// Direct JSON parse
+	try
+	{
+		const entries = parseEntries(JSON.parse(candidate));
+		if (entries)
+			return entries;
+	}
+	catch { /* fall through */ }
+
+	// Slice first '[' ... last ']'
+	const start = candidate.indexOf("[");
+	const end = candidate.lastIndexOf("]");
+	if (start !== -1 && end > start)
+	{
+		try
+		{
+			const entries = parseEntries(JSON.parse(candidate.slice(start, end + 1)));
+			if (entries)
+				return entries;
+		}
+		catch { /* fall through */ }
+	}
+
+	// Lenient per-entry regex fallback
+	const entries = [];
+	const entryRegex = /\{\s*"index"\s*:\s*(-?\d+)\s*,\s*"reason"\s*:\s*"((?:\\.|[^"\\])*)"\s*\}/gi;
+	let match;
+	while ((match = entryRegex.exec(candidate)) !== null)
+	{
+		entries.push({
+			index: parseInt(match[1], 10),
+			reason: match[2].replace(/\\n/g, "\n").replace(/\\"/g, '"').replace(/\\\\/g, "\\"),
+		});
+	}
+	return entries;
+}
+
+// =========================
 // Summary Generation Main
 // =========================
 

@@ -244,7 +244,7 @@ async function BringIntoView(msgIndex, ilsSettings)
 // Generation Functions
 // =========================
 
-async function SwapToSummaryProfile(stContext, ilsInstance, ilsSettings)
+export async function SwapToSummaryProfile(stContext, ilsInstance, ilsSettings)
 {
 	const apiMode = stContext.mainApi?.toLowerCase();
 	const presetName = ilsSettings?.apiPresets?.[apiMode] ?? "";
@@ -286,7 +286,7 @@ async function SwapToSummaryProfile(stContext, ilsInstance, ilsSettings)
 	return { success, useDifferentProfile, prevProfile, useDifferentApiPreset, prevPreset };
 }
 
-async function SwapBackFromSummaryProfile(stContext, profileSwap, ilsSettings)
+export async function SwapBackFromSummaryProfile(stContext, profileSwap, ilsSettings)
 {
 	if (profileSwap.useDifferentProfile)
 	{
@@ -1660,8 +1660,12 @@ async function OnChatChanged(data)
 {
 	const stContext = SillyTavern.getContext();
 	const ilsSettings = GetCurrentSettings();
+	const ilsInstance = GetILSInstance();
 
 	ClearSelection(stContext);
+
+	// Scene search results are session-only
+	ilsInstance.searchReasons = {};
 
 	// Legacy Recovery
 	if (ilsSettings.doLegacyRecovery)
