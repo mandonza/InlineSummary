@@ -80,7 +80,7 @@ import
 
 import
 {
-	OnAutoSceneSearchTrigger,
+	SetupAutoSearchInterception,
 } from './search.js'
 
 // =========================
@@ -1713,16 +1713,6 @@ function OnMoreMsgLoaded(data)
 	RebuildScenePanel();
 }
 
-// Blocking auto scene search gate, runs before the prompt of a new user
-// message send is built (swipes/regens/quiet prompts are filtered by type).
-async function OnGenerationStarted(type, options, dryRun)
-{
-	if (dryRun || type !== "normal" || options?.quiet_prompt)
-		return;
-
-	await OnAutoSceneSearchTrigger();
-}
-
 function OnMainApiChanged(data)
 {
 	UpdateSettingsUI();
@@ -2053,8 +2043,10 @@ jQuery(async () =>
 		{ type: stContext.eventTypes.MORE_MESSAGES_LOADED, handler: OnMoreMsgLoaded },
 		{ type: stContext.eventTypes.MAIN_API_CHANGED, handler: OnMainApiChanged },
 		{ type: stContext.eventTypes.MESSAGE_EDITED, handler: OnMessageEdited },
-		{ type: stContext.eventTypes.GENERATION_STARTED, handler: OnGenerationStarted },
 	];
+
+	// Pre-send auto scene search interception (never nests into Generate)
+	SetupAutoSearchInterception();
 
 	for (const { type, handler } of kEventsToRegister)
 	{

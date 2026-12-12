@@ -53,24 +53,30 @@ function NormalizeMatchText(text)
 		.replace(/\s+/g, " ");
 }
 
-// True if any keyword of any hidden scene matches the newest messages
-// (the pending user message and the AI response behind it).
-function KeywordMatchTriggered(stContext)
+// True if any keyword of any hidden scene matches the newest content
+// (the pending user message text and the AI response behind it).
+function KeywordMatchTriggered(stContext, pendingText)
 {
 	const chat = stContext.chat;
-	if (chat.length === 0)
-		return false;
 
-	const deltaText = NormalizeMatchText(chat.slice(-2).map(msg =>
+	let deltaParts = [];
+	if (chat.length > 0)
 	{
-		if (HasOriginalMessages(msg))
+		deltaParts = chat.slice(-2).map(msg =>
 		{
-			const { header, body } = SplitSceneMes(msg.mes);
-			return (header !== "" ? header + " " : "") + body;
-		}
-		return msg.mes;
-	}).join(" "));
+			if (HasOriginalMessages(msg))
+			{
+				const { header, body } = SplitSceneMes(msg.mes);
+				return (header !== "" ? header + " " : "") + body;
+			}
+			return msg.mes;
+		});
+	}
 
+	if (pendingText)
+		deltaParts.push(pendingText);
+
+	const deltaText = NormalizeMatchText(deltaParts.join(" "));
 	if (deltaText === "")
 		return false;
 
@@ -97,25 +103,51 @@ function KeywordMatchTriggered(stContext)
 	return false;
 }
 
-// Evaluates the auto search gate. Called (blocking) from GENERATION_STARTED
-// for new user message sends only.
-export async function OnAutoSceneSearchTrigger()
+// =========================
+// Pre-Send Interception
+// =========================
+// The auto search must NEVER run nested inside ST's Generate() (shared
+// generation globals get polluted). Instead, the send trigger itself is
+// intercepted before Generate is ever entered: the search runs to full
+// completion first, then the send is re-triggered natively.
+
+let gInterceptionInstalled = false;
+let gSuppressNextSend = false;
+
+function HandleInterceptedSend(e)
 {
+	// Re-triggered send after a search, let it through untouched
+	if (gSuppressNextSend)
+	{
+		gSuppressNextSend = false;
+		return;
+	}
+
+	if (IsOperationLockEngaged())
+		return;
+
 	const mode = GetAutoSearchMode();
 	if (mode === "off")
 		return;
 
-	const ilsInstance = GetILSInstance();
 	const stContext = SillyTavern.getContext();
+	const chat = stContext.chat;
+	const pendingText = String($("#send_textarea").val() ?? "").trim();
+	const lastMessage = chat[chat.length - 1];
+
+	// Empty input with the last message from the character is ST's native
+	// "continue": no new content, so no search is warranted.
+	if (pendingText === "" && lastMessage && !lastMessage.is_user)
+		return;
+
+	const ilsInstance = GetILSInstance();
 	const ilsSettings = GetCurrentSettings();
 
-	// Count this send
-	ilsInstance.autoSearchSends = (Number(ilsInstance.autoSearchSends) || 0) + 1;
-
 	// Ensure baselines exist
-	ilsInstance.autoSearchLastMsgCount ??= stContext.chat.length;
+	ilsInstance.autoSearchLastMsgCount ??= chat.length;
+	ilsInstance.autoSearchSends ??= 0;
 
-	const messagesSinceSearch = Math.max(0, stContext.chat.length - Number(ilsInstance.autoSearchLastMsgCount));
+	const messagesSinceSearch = Math.max(0, chat.length - Number(ilsInstance.autoSearchLastMsgCount));
 
 	let shouldSearch = false;
 	switch (mode)
@@ -124,10 +156,10 @@ export async function OnAutoSceneSearchTrigger()
 			shouldSearch = true;
 			break;
 		case "afterMessages":
-			shouldSearch = messagesSinceSearch >= Math.max(1, Number(ilsSettings.autoSearchMessageDepth) || 10);
+			shouldSearch = messagesSinceSearch >= Math.max(1, Number(ilsSettings.autoSearchMessageDepth) || 5);
 			break;
 		case "keywords":
-			shouldSearch = KeywordMatchTriggered(stContext);
+			shouldSearch = KeywordMatchTriggered(stContext, pendingText);
 			break;
 	}
 
@@ -137,9 +169,49 @@ export async function OnAutoSceneSearchTrigger()
 		shouldSearch = true;
 
 	if (!shouldSearch)
+	{
+		// Count this send for the staleness fallback
+		ilsInstance.autoSearchSends = (Number(ilsInstance.autoSearchSends) || 0) + 1;
 		return;
+	}
 
-	await RunSceneSearch(true);
+	// Hold the send, run the search to completion, then replay it natively.
+	// The two generations never overlap.
+	e.preventDefault();
+	e.stopPropagation();
+
+	RunSceneSearch(true).finally(() =>
+	{
+		gSuppressNextSend = true;
+		$("#send_but").trigger("click");
+	});
+}
+
+export function SetupAutoSearchInterception()
+{
+	if (gInterceptionInstalled)
+		return;
+	gInterceptionInstalled = true;
+
+	// Capture phase so we run before ST's own handlers
+	document.addEventListener("click", (e) =>
+	{
+		if (!(e.target instanceof Element) || !e.target.closest("#send_but"))
+			return;
+
+		HandleInterceptedSend(e);
+	}, true);
+
+	document.addEventListener("keydown", (e) =>
+	{
+		if (e.key !== "Enter" || e.shiftKey || e.ctrlKey || e.altKey || e.metaKey)
+			return;
+
+		if (!(e.target instanceof Element) || e.target.id !== "send_textarea")
+			return;
+
+		HandleInterceptedSend(e);
+	}, true);
 }
 
 // =========================
