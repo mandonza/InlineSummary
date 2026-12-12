@@ -1,5 +1,9 @@
 # Full Changelog
 
+#### v1.4.0
+Scenes now have a fourth field, **Keywords**: distinctive name-like words generated with the summary and editable per scene. Keywords never enter prompts; they power the automatic scene search.<br>
+Added **Automatic Scene Search** via the new Auto button in the Scene Index panel: run the search on every turn, after N messages, or when a hidden scene's keyword matches the new messages. The search runs before your send is processed (blocking) so the reply is generated with the updated scene visibility. A configurable staleness fallback forces a search after too many sends without one, as a safety net against keyword matching misses.
+
 #### v1.3.0
 Scenes now have a three-field structure: **Header** (title + in-story date/time, locations, characters), **Abstract** (one succinct sentence, not sent in prompts, reserved for future AI search), and the **Summary** body. All three are produced in a single LLM call with an app-locked JSON response instruction, with new user-editable settings describing the Header and Abstract content.<br>
 Each field renders as its own collapsible box with its own edit pencil, so any LLM mistake can be corrected safely. The native edit pencil is hidden on scenes as raw whole-scene editing would break the field structure.<br>

@@ -41,6 +41,7 @@ import
 	kOriginalMessagesKey,
 	kMessageEstimatedTokenCountKey,
 	kAbstractKey,
+	kKeywordsKey,
 	ShowError,
 	ShowWarning,
 	Sleep,
@@ -76,6 +77,11 @@ import
 	InjectScenePanel,
 	RebuildScenePanel
 } from './panel.js'
+
+import
+{
+	OnAutoSceneSearchTrigger,
+} from './search.js'
 
 // =========================
 // Helpers
@@ -224,6 +230,7 @@ async function CreateEmptySummaryMessage(originalMessages, stContext, ilsSetting
 	summary[kExtraDataKey][kOriginalMessagesKey] = originalMessages;
 	summary[kExtraDataKey][kMessageEstimatedTokenCountKey] = await Promise.all(originalMessages.map(item => stContext.getTokenCountAsync(item.mes)));
 	summary[kExtraDataKey][kAbstractKey] = "";
+	summary[kExtraDataKey][kKeywordsKey] = "";
 
 	return summary;
 }
@@ -318,11 +325,12 @@ async function PopulateSummaryMessage(stContext, summaryMsg, msgText, msgReasoni
 	if (msgText != null)
 	{
 		// Distribute the structured scene response into its fields:
-		// header + body go into `mes`, abstract goes into ILS_Data.Abstract.
-		const { header, body, abstract } = ParseStructuredSceneResponse(msgText);
+		// header + body go into `mes`, abstract and keywords into ILS_Data.
+		const { header, body, abstract, keywords } = ParseStructuredSceneResponse(msgText);
 		summaryMsg.mes = JoinSceneMes(applyRegex(header), applyRegex(body));
 		summaryMsg[kExtraDataKey] ??= {};
 		summaryMsg[kExtraDataKey][kAbstractKey] = applyRegex(abstract);
+		summaryMsg[kExtraDataKey][kKeywordsKey] = keywords.trim();
 	}
 
 	if (msgReasoning != null)
@@ -460,6 +468,7 @@ async function GenerateSummaryManual()
 	const newSummaryMsg = await CreateEmptySummaryMessage(originalMessages, stContext, ilsSettings);
 	newSummaryMsg.mes = JoinSceneMes("Manual Summary", "_Edit and replace this message with a summary_");
 	newSummaryMsg[kExtraDataKey][kAbstractKey] = "_Edit and replace this field with a short abstract_";
+	newSummaryMsg[kExtraDataKey][kKeywordsKey] = "";
 	newSummaryMsg.send_date = getMessageTimeStamp();
 	newSummaryMsg.extra.api = "custom";
 	newSummaryMsg.extra.model = "Inline Summary Extension - Manual Summary";
@@ -1296,6 +1305,7 @@ const kSceneFieldLabels = {
 	header: "Header",
 	body: "Summary",
 	abstract: "Abstract",
+	keywords: "Keywords",
 };
 
 function GetSceneFieldValue(msgObject, field)
@@ -1308,6 +1318,8 @@ function GetSceneFieldValue(msgObject, field)
 			return header;
 		case "abstract":
 			return (typeof msgObject[kExtraDataKey]?.[kAbstractKey] === "string") ? msgObject[kExtraDataKey][kAbstractKey] : "";
+		case "keywords":
+			return (typeof msgObject[kExtraDataKey]?.[kKeywordsKey] === "string") ? msgObject[kExtraDataKey][kKeywordsKey] : "";
 		default:
 			return body;
 	}
@@ -1319,6 +1331,11 @@ function SetSceneFieldValue(msgObject, field, newValue)
 	{
 		msgObject[kExtraDataKey] ??= {};
 		msgObject[kExtraDataKey][kAbstractKey] = newValue;
+	}
+	else if (field === "keywords")
+	{
+		msgObject[kExtraDataKey] ??= {};
+		msgObject[kExtraDataKey][kKeywordsKey] = newValue;
 	}
 	else if (field === "header")
 	{
@@ -1383,6 +1400,7 @@ function CreateSceneFieldsBlock(msgIndex, msgObject)
 	const isStructured = IsStructuredScene(msgObject);
 	const { header, body } = SplitSceneMes(msgObject.mes);
 	const abstract = (typeof msgObject[kExtraDataKey]?.[kAbstractKey] === "string") ? msgObject[kExtraDataKey][kAbstractKey] : "";
+	const keywords = (typeof msgObject[kExtraDataKey]?.[kKeywordsKey] === "string") ? msgObject[kExtraDataKey][kKeywordsKey] : "";
 
 	const block = document.createElement("div");
 	block.className = "ils_scene_fields_block";
@@ -1400,6 +1418,7 @@ function CreateSceneFieldsBlock(msgIndex, msgObject)
 		block.appendChild(makeBox("header", header, true));
 		block.appendChild(makeBox("body", body, true));
 		block.appendChild(makeBox("abstract", abstract, false));
+		block.appendChild(makeBox("keywords", keywords, false));
 	}
 	else
 	{
@@ -1664,6 +1683,10 @@ async function OnChatChanged(data)
 
 	ClearSelection(stContext);
 
+	// Reset auto search baselines for the (possibly new) chat
+	ilsInstance.autoSearchLastMsgCount = stContext.chat.length;
+	ilsInstance.autoSearchSends = 0;
+
 	// Legacy Recovery
 	if (ilsSettings.doLegacyRecovery)
 	{
@@ -1688,6 +1711,16 @@ function OnMoreMsgLoaded(data)
 {
 	RefreshAllMessageButtons();
 	RebuildScenePanel();
+}
+
+// Blocking auto scene search gate, runs before the prompt of a new user
+// message send is built (swipes/regens/quiet prompts are filtered by type).
+async function OnGenerationStarted(type, options, dryRun)
+{
+	if (dryRun || type !== "normal" || options?.quiet_prompt)
+		return;
+
+	await OnAutoSceneSearchTrigger();
 }
 
 function OnMainApiChanged(data)
@@ -2020,6 +2053,7 @@ jQuery(async () =>
 		{ type: stContext.eventTypes.MORE_MESSAGES_LOADED, handler: OnMoreMsgLoaded },
 		{ type: stContext.eventTypes.MAIN_API_CHANGED, handler: OnMainApiChanged },
 		{ type: stContext.eventTypes.MESSAGE_EDITED, handler: OnMessageEdited },
+		{ type: stContext.eventTypes.GENERATION_STARTED, handler: OnGenerationStarted },
 	];
 
 	for (const { type, handler } of kEventsToRegister)
