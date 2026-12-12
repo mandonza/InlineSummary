@@ -8,6 +8,8 @@ import { doNavbarIconClick } from "../../../../script.js";
 
 import
 {
+	kExtraDataKey,
+	kAbstractKey,
 	GetILSInstance,
 	IsOperationLockEngaged,
 	SplitSceneMes,
@@ -152,7 +154,13 @@ export function RebuildScenePanel()
 		const label = document.createElement("div");
 		label.className = "ils_scene_panel_label";
 		label.textContent = GetSceneRowLabel(msg);
-		label.title = label.textContent;
+
+		// Hover tooltip: header text plus the abstract (if present) so the
+		// scene's content can be recalled without jumping to it.
+		const abstract = (typeof msg[kExtraDataKey]?.[kAbstractKey] === "string") ? msg[kExtraDataKey][kAbstractKey].trim() : "";
+		label.title = abstract
+			? label.textContent + "\n\n" + abstract
+			: label.textContent;
 
 		// Reserved for future AI-search results
 		const matchCol = document.createElement("div");
