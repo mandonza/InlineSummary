@@ -305,6 +305,11 @@ export async function RunSceneSearch(isAuto = false)
 	ilsInstance.operationLock = true;
 	stContext.deactivateSendButtons();
 
+	// Block input while the search is running (manual or auto, the send is
+	// replayed after it completes in the auto case)
+	const sendTextarea = $("#send_textarea");
+	sendTextarea.prop("readonly", true);
+
 	let success = false;
 
 	try
@@ -400,6 +405,7 @@ export async function RunSceneSearch(isAuto = false)
 	}
 	finally
 	{
+		sendTextarea.prop("readonly", false);
 		stContext.activateSendButtons();
 		ilsInstance.operationLock = false;
 	}
