@@ -1,5 +1,9 @@
 # Full Changelog
 
+#### v1.5.0
+Added per-scene-field regeneration: the Header, Abstract and Keywords boxes now have a robot button that regenerates only that field from the scene's own summary body, using its custom prompt setting and the active connection.<br>
+Added a Migrate button on legacy scenes (visible only while a scene lacks the structured fields): it generates the missing Header, Abstract and Keywords from the existing summary body in a single call, keeping the body untouched.
+
 #### v1.4.0
 Scenes now have a fourth field, **Keywords**: distinctive name-like words generated with the summary and editable per scene. Keywords never enter prompts; they power the automatic scene search.<br>
 Added **Automatic Scene Search** via the new Auto button in the Scene Index panel: run the search on every turn, after N messages, or when a hidden scene's keyword matches the new messages. The search runs before your send is processed (blocking) so the reply is generated with the updated scene visibility. A configurable staleness fallback forces a search after too many sends without one, as a safety net against keyword matching misses.

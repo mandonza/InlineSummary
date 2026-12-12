@@ -58,26 +58,14 @@ import
 // only describe the *content* of the fields, the response format itself is fixed here.
 export function BuildStructureInstruction(ilsSettings)
 {
-	const headerPrompt = (typeof ilsSettings?.headerPrompt === "string" && ilsSettings.headerPrompt.trim() !== "")
-		? ilsSettings.headerPrompt.trim()
-		: "A short scene header: a concise title plus the in-story date/time, the locations, and the characters present.";
-
-	const abstractPrompt = (typeof ilsSettings?.abstractPrompt === "string" && ilsSettings.abstractPrompt.trim() !== "")
-		? ilsSettings.abstractPrompt.trim()
-		: "One succinct sentence describing the scene, maximum 25 words. Do not repeat the summary body.";
-
-	const keywordsPrompt = (typeof ilsSettings?.keywordsPrompt === "string" && ilsSettings.keywordsPrompt.trim() !== "")
-		? ilsSettings.keywordsPrompt.trim()
-		: "A comma-separated list of distinctive keywords this scene can be found by later: proper names, unique objects, locations, titles, epithets. Use rare or name-like words only, never common words. Maximum 10 keywords.";
-
 	return [
 		"Respond with a single JSON object and nothing else. No markdown, no code fences, no commentary.",
 		'Format: {"Header": "...", "Abstract": "...", "Summary": "...", "Keywords": "..."}',
 		"",
-		'"Header": ' + headerPrompt,
-		'"Abstract": ' + abstractPrompt,
+		'"Header": ' + GetFieldDescription("header", ilsSettings),
+		'"Abstract": ' + GetFieldDescription("abstract", ilsSettings),
 		'"Summary": The detailed summary body, following the summary instructions above.',
-		'"Keywords": ' + keywordsPrompt,
+		'"Keywords": ' + GetFieldDescription("keywords", ilsSettings),
 		"",
 		'All values must be plain text strings, escape quotes and newlines inside strings as \\" and \\n. Do not include the header or abstract inside the summary body.',
 	].join("\n");
@@ -161,6 +149,141 @@ export function ParseStructuredSceneResponse(rawText)
 // =========================
 // AI Scene Search
 // =========================
+
+// =========================
+// Scene Field Generation
+// =========================
+
+const kFieldDescriptionDefaults = {
+	header: "A short scene header: a concise scene title plus the in-story date/time, the locations, and the characters present.",
+	abstract: "One succinct sentence describing the scene, maximum 25 words. Do not repeat the summary body.",
+	keywords: "A comma-separated list of distinctive keywords this scene can be found by later: proper names, unique objects, locations, titles, epithets. Use rare or name-like words only, never common words. Maximum 10 keywords.",
+};
+
+const kFieldLabels = {
+	header: "Header",
+	abstract: "Abstract",
+	keywords: "Keywords",
+};
+
+function GetFieldDescription(field, ilsSettings)
+{
+	const settingKey = { header: "headerPrompt", abstract: "abstractPrompt", keywords: "keywordsPrompt" }[field];
+	const value = settingKey ? ilsSettings?.[settingKey] : "";
+	return (typeof value === "string" && value.trim() !== "") ? value.trim() : (kFieldDescriptionDefaults[field] ?? "");
+}
+
+// Prompt for regenerating a single scene field from the scene content.
+export function BuildSceneFieldPrompt(field, sceneText, ilsSettings)
+{
+	const label = kFieldLabels[field] ?? field;
+	return [
+		`You will be given the content of a scene summary. Generate only its ${label} field.`,
+		`${label} description: ` + GetFieldDescription(field, ilsSettings),
+		"Respond with only the content of the field as plain text. No markdown, no code fences, no commentary, no labels.",
+		"",
+		"<Scene_Content>\n" + sceneText + "\n</Scene_Content>",
+	].join("\n");
+}
+
+// Prompt for migrating a legacy scene: generates the missing Header,
+// Abstract and Keywords from the existing summary body (body is kept as is).
+export function BuildMigrateScenePrompt(sceneText, ilsSettings)
+{
+	return [
+		"You will be given the body of a scene summary. Generate its Header, Abstract and Keywords.",
+		'Format: {"Header": "...", "Abstract": "...", "Keywords": "..."}',
+		"",
+		'"Header": ' + GetFieldDescription("header", ilsSettings),
+		'"Abstract": ' + GetFieldDescription("abstract", ilsSettings),
+		'"Keywords": ' + GetFieldDescription("keywords", ilsSettings),
+		"",
+		'Do not include a "Summary" field; the summary body is kept as is.',
+		'All values must be plain text strings, escape quotes and newlines inside strings as \\" and \\n.',
+		"",
+		"<Scene_Content>\n" + sceneText + "\n</Scene_Content>",
+	].join("\n");
+}
+
+// Tolerant parser for the migrate response. Total failure returns nulls,
+// the caller keeps the scene untouched in that case.
+export function ParseMigrateSceneResponse(rawText)
+{
+	let candidate = String(rawText ?? "").trim();
+
+	// Strip a wrapping code fence if present
+	const fenceMatch = candidate.match(/^```[a-zA-Z0-9_-]*\s*\n([\s\S]*?)\n?\s*```$/);
+	if (fenceMatch)
+		candidate = fenceMatch[1].trim();
+
+	const readFields = (obj) =>
+	{
+		const getField = (key) =>
+		{
+			for (const k of Object.keys(obj))
+			{
+				if (k.toLowerCase() === key)
+					return (typeof obj[k] === "string") ? obj[k].trim() : "";
+			}
+			return "";
+		};
+		return { header: getField("header"), abstract: getField("abstract"), keywords: getField("keywords") };
+	};
+
+	// Direct JSON parse
+	try
+	{
+		const obj = JSON.parse(candidate);
+		if (obj && typeof obj === "object" && !Array.isArray(obj))
+			return readFields(obj);
+	}
+	catch { /* fall through */ }
+
+	// Slice first '{' ... last '}'
+	const start = candidate.indexOf("{");
+	const end = candidate.lastIndexOf("}");
+	if (start !== -1 && end > start)
+	{
+		try
+		{
+			const obj = JSON.parse(candidate.slice(start, end + 1));
+			if (obj && typeof obj === "object" && !Array.isArray(obj))
+				return readFields(obj);
+		}
+		catch { /* fall through */ }
+	}
+
+	// Lenient per-key regex fallback
+	const getValue = (key) =>
+	{
+		const m = candidate.match(new RegExp(`"${key}"\\s*:\\s*"((?:\\\\.|[^"\\\\])*)"`, "i"));
+		if (!m)
+			return "";
+		return m[1].replace(/\\n/g, "\n").replace(/\\"/g, '"').replace(/\\\\/g, "\\");
+	};
+
+	const result = { header: getValue("Header"), abstract: getValue("Abstract"), keywords: getValue("Keywords") };
+	if (!result.header && !result.abstract && !result.keywords)
+		return null;
+
+	return result;
+}
+
+// Extracts a single plain-text field from an LLM response: strips code
+// fences and wrapping quotes.
+export function ExtractFieldText(rawText)
+{
+	let text = String(rawText ?? "").trim();
+	const fenceMatch = text.match(/^```[a-zA-Z0-9_-]*\s*\n([\s\S]*?)\n?\s*```$/);
+	if (fenceMatch)
+		text = fenceMatch[1].trim();
+
+	if ((text.startsWith('"') && text.endsWith('"') && text.length > 1) ||
+		(text.startsWith("'") && text.endsWith("'") && text.length > 1))
+		text = text.slice(1, -1);
+
+	return text.trim();
+}
 
 // App-locked response structure instruction for the scene search.
 export function BuildSearchStructureInstruction()

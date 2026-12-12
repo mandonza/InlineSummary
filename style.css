@@ -262,13 +262,15 @@ So instead python scirpt generates equivalent style that can be used instead, th
 	flex: 1;
 }
 
-.ils_scene_box_edit {
+.ils_scene_box_edit,
+.ils_scene_box_regen {
 	padding: 0 4px;
 	opacity: 0.6;
 	cursor: pointer;
 }
 
-.ils_scene_box_edit:hover {
+.ils_scene_box_edit:hover,
+.ils_scene_box_regen:hover {
 	opacity: 1;
 }
 
