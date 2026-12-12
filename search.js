@@ -224,6 +224,28 @@ function UpdateSearchBaselines(stContext, ilsInstance)
 	ilsInstance.autoSearchSends = 0;
 }
 
+// Performs the search generation via the connection-manager's side-profile
+// request service: the configured profile is used directly, without ever
+// changing SillyTavern's currently active connection.
+async function GenerateSearchResponseViaService(stContext, ilsSettings, promptMsg)
+{
+	const profiles = stContext.extensionSettings?.connectionManager?.profiles ?? [];
+	const profile = profiles.find(p => p.name === ilsSettings.searchProfileName);
+	if (!profile)
+		throw new Error(`Connection profile '${ilsSettings.searchProfileName}' not found.`);
+
+	const maxTokens = (ilsSettings.tokenLimit > 0) ? ilsSettings.tokenLimit : 1024;
+
+	// Text completion profiles take a single prompt string, chat completion takes messages
+	const isTextGen = profile.api === "textgenerationwebui";
+	const prompt = isTextGen
+		? promptMsg.map(msg => msg.content).join("\n")
+		: promptMsg;
+
+	const result = await stContext.ConnectionManagerRequestService.sendRequest(profile.id, prompt, maxTokens);
+	return String(result?.content ?? "");
+}
+
 // Selects which scenes are relevant to the current moment of the story and
 // makes exactly those visible (all other scenes hidden, normal messages untouched).
 export async function RunSceneSearch(isAuto = false)
@@ -287,7 +309,6 @@ export async function RunSceneSearch(isAuto = false)
 
 	try
 	{
-		// Swap to the search connection profile if one is configured
 		const profileShim = {
 			useDifferentProfile: ilsSettings.searchProfileName !== "<None>" && ilsInstance.connProfEnabled,
 			profileName: ilsSettings.searchProfileName,
@@ -295,21 +316,44 @@ export async function RunSceneSearch(isAuto = false)
 			apiPresets: {},
 		};
 
-		const profileSwap = await SwapToSummaryProfile(stContext, ilsInstance, profileShim);
-		if (!profileSwap.success)
-			throw null; // Error already shown by the swap helper
+		// Prefer a side-profile request: performs the generation with the
+		// configured profile without ever changing SillyTavern's active connection.
+		const useService = (ilsSettings.searchProfileName !== "<None>")
+			&& ilsInstance.connProfEnabled
+			&& !!stContext.ConnectionManagerRequestService;
+
+		let profileSwap = null;
+		if (!useService)
+		{
+			// Fallback: swap to the search connection profile for the call
+			profileSwap = await SwapToSummaryProfile(stContext, ilsInstance, profileShim);
+			if (!profileSwap.success)
+				throw null; // Error already shown by the swap helper
+		}
 
 		try
 		{
 			const promptMsg = MakeSearchPrompt(scenes, contextMessages, ilsSettings);
-			const genStart = await StartGenerate(stContext, promptMsg, 0);
-			const genResponse = await FinishGenerate(stContext, genStart);
+			let responseText = "";
+			let isOk = true;
 
-			if (!genResponse.isOk)
+			if (useService)
+			{
+				responseText = await GenerateSearchResponseViaService(stContext, ilsSettings, promptMsg);
+			}
+			else
+			{
+				const genStart = await StartGenerate(stContext, promptMsg, 0);
+				const genResponse = await FinishGenerate(stContext, genStart);
+				responseText = genResponse.mainMsg;
+				isOk = genResponse.isOk;
+			}
+
+			if (!isOk)
 				throw new Error("Failed to get a response from the LLM.");
 
 			// Parse and validate: only indexes that were in the candidate list are applied
-			const entries = ParseSearchResponse(genResponse.mainMsg);
+			const entries = ParseSearchResponse(responseText);
 			const reasons = {};
 			for (const entry of entries)
 			{
@@ -345,7 +389,8 @@ export async function RunSceneSearch(isAuto = false)
 		}
 		finally
 		{
-			await SwapBackFromSummaryProfile(stContext, profileSwap, profileShim);
+			if (profileSwap)
+				await SwapBackFromSummaryProfile(stContext, profileSwap, profileShim);
 		}
 	}
 	catch (e)
