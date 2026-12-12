@@ -11,7 +11,6 @@ import
 	GetILSInstance,
 	IsOperationLockEngaged,
 	SplitSceneMes,
-	GetFoldedOriginalTokens,
 } from './common.js';
 
 import
@@ -142,8 +141,8 @@ export function RebuildScenePanel()
 
 		const tokens = document.createElement("div");
 		tokens.className = "ils_scene_panel_tokens";
-		tokens.textContent = "~" + GetFoldedOriginalTokens(msg) + "t";
-		tokens.title = "Original message tokens";
+		tokens.textContent = "~" + (msg.extra?.token_count ?? "--") + "t";
+		tokens.title = "Header + summary body tokens";
 
 		const eye = document.createElement("div");
 		eye.className = "ils_scene_panel_btn interactable fa-solid " + (msg.is_system ? "fa-eye-slash" : "fa-eye");
