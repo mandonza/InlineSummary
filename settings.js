@@ -13,8 +13,8 @@ const kDefaultSettings = Object.freeze({
 	searchProfileName: "<None>",
 	searchMsgDepth: 20,
 	autoSearchMode: "off",
-	autoSearchMessageDepth: 5,
-	autoSearchStalenessDepth: 5,
+	autoSearchMessageDepth: 10,
+	autoSearchStalenessDepth: 30,
 	historicalContexDepth: -1,
 	historicalContextStartMarker: "<Historical_Context>",
 	historicalContextEndMarker: "</Historical_Context>",
@@ -286,13 +286,13 @@ export async function OnSettingChanged(event)
 		case "ils_setting_auto_search_msg_depth":
 			{
 				const parsed = parseInt(val, 10);
-				gSettings.autoSearchMessageDepth = Number.isNaN(parsed) ? 5 : Math.max(1, parsed);
+				gSettings.autoSearchMessageDepth = Number.isNaN(parsed) ? 10 : Math.max(1, parsed);
 			}
 			break;
 		case "ils_setting_auto_search_staleness_depth":
 			{
 				const parsed = parseInt(val, 10);
-				gSettings.autoSearchStalenessDepth = Number.isNaN(parsed) ? 5 : Math.max(0, parsed);
+				gSettings.autoSearchStalenessDepth = Number.isNaN(parsed) ? 30 : Math.max(0, parsed);
 			}
 			break;
 		case "ils_setting_use_different_profile":
