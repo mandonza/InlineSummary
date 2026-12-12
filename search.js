@@ -53,15 +53,17 @@ function NormalizeMatchText(text)
 		.replace(/\s+/g, " ");
 }
 
-// True if any keyword of any hidden scene matches the newest messages
-// (the pending user message and the AI response behind it).
-function KeywordMatchTriggered(stContext)
+// True if any keyword of any hidden scene matches the messages added since the last search.
+function KeywordMatchTriggered(stContext, ilsInstance)
 {
 	const chat = stContext.chat;
-	if (chat.length === 0)
+	const baseline = Number(ilsInstance.autoSearchLastMsgCount);
+	const startIndex = Number.isFinite(baseline) ? Math.max(0, Math.min(baseline, chat.length)) : 0;
+
+	if (startIndex >= chat.length)
 		return false;
 
-	const deltaText = NormalizeMatchText(chat.slice(-2).map(msg =>
+	const deltaText = NormalizeMatchText(chat.slice(startIndex).map(msg =>
 	{
 		if (HasOriginalMessages(msg))
 		{
@@ -127,7 +129,7 @@ export async function OnAutoSceneSearchTrigger()
 			shouldSearch = messagesSinceSearch >= Math.max(1, Number(ilsSettings.autoSearchMessageDepth) || 10);
 			break;
 		case "keywords":
-			shouldSearch = KeywordMatchTriggered(stContext);
+			shouldSearch = KeywordMatchTriggered(stContext, ilsInstance);
 			break;
 	}
 
