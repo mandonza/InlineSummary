@@ -304,15 +304,15 @@ export function RebuildScenePanel()
 		panel.append(empty);
 	}
 
-	// Update the total token display (green < 20k, yellow < 30k, red >= 30k)
+	// Update the total token display (green <= 10k, yellow <= 20k, red above)
 	const totalEl = document.getElementById("ils_scene_panel_total");
 	if (totalEl)
 	{
 		totalEl.textContent = "~" + visibleSceneTokens + "t";
 		totalEl.classList.remove("ils_total_green", "ils_total_yellow", "ils_total_red");
-		if (visibleSceneTokens >= 30000)
+		if (visibleSceneTokens > 20000)
 			totalEl.classList.add("ils_total_red");
-		else if (visibleSceneTokens >= 20000)
+		else if (visibleSceneTokens > 10000)
 			totalEl.classList.add("ils_total_yellow");
 		else
 			totalEl.classList.add("ils_total_green");
