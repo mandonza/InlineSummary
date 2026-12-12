@@ -12,6 +12,7 @@ export const kExtraDataKey = "ILS_Data";
 export const kOriginalMessagesKey = "OriginalMessages";
 export const kMessageEstimatedTokenCountKey = "EstimatedTokens";
 export const kAbstractKey = "Abstract";                  // ILS_Data.Abstract
+export const kKeywordsKey = "Keywords";                  // ILS_Data.Keywords
 export const kHeaderDelimiter = "\n<<<ILS_HEADER>>>\n";  // header | body separator inside mes
 
 const kILSGlobalKey = Symbol.for("InlineSummary.ILS");
