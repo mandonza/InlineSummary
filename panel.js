@@ -156,7 +156,7 @@ export function RebuildScenePanel()
 
 			msg.is_system = !msg.is_system;
 			$(`.mes[mesid="${i}"]`).attr('is_system', String(msg.is_system));
-			await stContext.saveChatConditional();
+			await stContext.saveChat();
 
 			eye.className = "ils_scene_panel_btn interactable fa-solid " + (msg.is_system ? "fa-eye-slash" : "fa-eye");
 			eye.title = msg.is_system ? "Include scene in prompts" : "Exclude scene from prompts";

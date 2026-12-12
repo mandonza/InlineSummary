@@ -1532,7 +1532,7 @@ async function ConfirmSceneFieldEdit(msgIndex, field, box)
 	// Save the chat
 	try
 	{
-		await stContext.saveChatConditional();
+		await stContext.saveChat();
 	}
 	catch (e)
 	{
