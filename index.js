@@ -1291,7 +1291,7 @@ function GetSceneFieldValue(msgObject, field)
 	}
 }
 
-async function SetSceneFieldValue(stContext, msgObject, field, newValue)
+function SetSceneFieldValue(msgObject, field, newValue)
 {
 	if (field === "abstract")
 	{
@@ -1308,8 +1308,6 @@ async function SetSceneFieldValue(stContext, msgObject, field, newValue)
 		const { header } = SplitSceneMes(msgObject.mes);
 		msgObject.mes = JoinSceneMes(header, newValue);
 	}
-
-	msgObject.extra.token_count = await stContext.getTokenCountAsync(msgObject.mes);
 }
 
 function CreateSceneBox(stContext, msgIndex, msgObject, field, text, expanded)
@@ -1506,12 +1504,42 @@ async function ConfirmSceneFieldEdit(msgIndex, field, box)
 	if (!msgObject || !textarea)
 		return;
 
-	// Rewrite only the edited field
-	await SetSceneFieldValue(stContext, msgObject, field, textarea.value);
+	try
+	{
+		// Rewrite only the edited field
+		SetSceneFieldValue(msgObject, field, textarea.value);
 
-	await stContext.saveChatConditional();
+		// Re-render immediately so the UI always reflects the edit,
+		// even if the token recount or chat save fails below.
+		RebuildSceneFieldsBlock(msgIndex);
+	}
+	catch (e)
+	{
+		ShowError("Failed to apply scene field edit.", e);
+		return;
+	}
 
-	RebuildSceneFieldsBlock(msgIndex);
+	// Recount tokens; cosmetic, so failures here are non-fatal
+	try
+	{
+		msgObject.extra.token_count = await stContext.getTokenCountAsync(msgObject.mes);
+	}
+	catch (e)
+	{
+		ShowWarning("Failed to recount tokens after scene edit.", e);
+	}
+
+	// Save the chat
+	try
+	{
+		await stContext.saveChatConditional();
+	}
+	catch (e)
+	{
+		ShowError("Failed to save chat after scene edit. The edit is only applied in memory.", e);
+		return;
+	}
+
 	RebuildScenePanel();
 }
 
