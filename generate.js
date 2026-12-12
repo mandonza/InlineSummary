@@ -51,6 +51,107 @@ import
 } from './common.js';
 
 // =========================
+// Scene Structure Instruction & Parsing
+// =========================
+
+// App-locked structure instruction. The user's headerPrompt/abstractPrompt settings
+// only describe the *content* of the fields, the response format itself is fixed here.
+export function BuildStructureInstruction(ilsSettings)
+{
+	const headerPrompt = (typeof ilsSettings?.headerPrompt === "string" && ilsSettings.headerPrompt.trim() !== "")
+		? ilsSettings.headerPrompt.trim()
+		: "A short scene header: a concise title plus the in-story date/time, the locations, and the characters present.";
+
+	const abstractPrompt = (typeof ilsSettings?.abstractPrompt === "string" && ilsSettings.abstractPrompt.trim() !== "")
+		? ilsSettings.abstractPrompt.trim()
+		: "One succinct sentence describing the scene, maximum 25 words. Do not repeat the summary body.";
+
+	return [
+		"Respond with a single JSON object and nothing else. No markdown, no code fences, no commentary.",
+		'Format: {"Header": "...", "Abstract": "...", "Summary": "..."}',
+		"",
+		'"Header": ' + headerPrompt,
+		'"Abstract": ' + abstractPrompt,
+		'"Summary": The detailed summary body, following the summary instructions above.',
+		"",
+		'All values must be plain text strings, escape quotes and newlines inside strings as \\" and \\n. Do not include the header or abstract inside the summary body.',
+	].join("\n");
+}
+
+// Tolerant parser for the structured scene response. Never loses data:
+// on total failure the whole response becomes the body.
+export function ParseStructuredSceneResponse(rawText)
+{
+	const fullText = String(rawText ?? "");
+	const result = { header: "", body: "", abstract: "" };
+
+	let candidate = fullText.trim();
+
+	// Strip a wrapping code fence if present
+	const fenceMatch = candidate.match(/^```[a-zA-Z0-9_-]*\s*\n([\s\S]*?)\n?\s*```$/);
+	if (fenceMatch)
+		candidate = fenceMatch[1].trim();
+
+	const extractFromJson = (source) =>
+	{
+		let obj = null;
+		try
+		{
+			obj = JSON.parse(source);
+		}
+		catch
+		{
+			const start = source.indexOf("{");
+			const end = source.lastIndexOf("}");
+			if (start !== -1 && end > start)
+			{
+				try
+				{
+					obj = JSON.parse(source.slice(start, end + 1));
+				}
+				catch
+				{
+					obj = null;
+				}
+			}
+		}
+
+		if (obj && typeof obj === "object" && !Array.isArray(obj))
+		{
+			result.header = (typeof obj.Header === "string") ? obj.Header : "";
+			result.abstract = (typeof obj.Abstract === "string") ? obj.Abstract : "";
+			result.body = (typeof obj.Summary === "string") ? obj.Summary : ((typeof obj.Body === "string") ? obj.Body : "");
+			return true;
+		}
+
+		return false;
+	};
+
+	if (!extractFromJson(candidate))
+	{
+		// Lenient per-key regex fallback for malformed JSON
+		const keyRegex = (key) => new RegExp(`"${key}"\\s*:\\s*"((?:\\\\.|[^"\\\\])*)"`, "i");
+		const getValue = (key) =>
+		{
+			const m = candidate.match(keyRegex(key));
+			if (!m)
+				return "";
+			return m[1].replace(/\\n/g, "\n").replace(/\\"/g, '"').replace(/\\\\/g, "\\");
+		};
+
+		result.header = getValue("Header");
+		result.abstract = getValue("Abstract");
+		result.body = getValue("Summary") || getValue("Body");
+	}
+
+	// Total failure -> body only, nothing lost
+	if (!result.header && !result.abstract && !result.body)
+		return { header: "", body: fullText, abstract: "" };
+
+	return result;
+}
+
+// =========================
 // Summary Generation Main
 // =========================
 
@@ -86,8 +187,10 @@ export async function MakeSummaryPrompt(msgIndex, numMsgAfterSummary, originalMe
 	remainingSize -= midPromptToekenCount;
 
 	// Setup End-Prompt
+	// The app-locked scene structure instruction is folded in here so existing token budgeting covers it.
+	const structureInstruction = BuildStructureInstruction(ilsSettings);
 	const endPromptMsg = {
-		content: ilsSettings.summariseEndMarker + ((ilsSettings.endPrompt !== "") ? "\n" + ilsSettings.endPrompt : ""),
+		content: ilsSettings.summariseEndMarker + ((ilsSettings.endPrompt !== "") ? "\n" + ilsSettings.endPrompt : "") + "\n" + structureInstruction,
 		role: "user" };
 	const endPromptTokenCount = await stContext.getTokenCountAsync(endPromptMsg.content);
 	remainingSize -= endPromptTokenCount

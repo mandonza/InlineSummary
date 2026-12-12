@@ -222,3 +222,150 @@ So instead python scirpt generates equivalent style that can be used instead, th
 	image-rendering: -webkit-optimize-contrast;
 	/* cursor: pointer */
 }
+
+/* ===========================
+   Scene Field Boxes (Header / Summary / Abstract)
+   =========================== */
+
+.ils_scene_fields_block {
+	margin: 4px 0;
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+}
+
+.ils_scene_box {
+	border: 1px solid var(--SmartThemeBorderColor);
+	border-radius: 5px;
+	background-color: var(--black30a);
+	overflow: hidden;
+}
+
+.ils_scene_box_header {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	cursor: pointer;
+	padding: 3px 6px;
+	background: linear-gradient(90deg, var(--black30a), transparent);
+	border-bottom: 1px solid var(--SmartThemeBorderColor);
+	font-size: 0.85rem;
+	font-weight: 600;
+	user-select: none;
+}
+
+.ils_scene_box_header:hover {
+	opacity: 0.9;
+}
+
+.ils_scene_box_label {
+	flex: 1;
+}
+
+.ils_scene_box_edit {
+	padding: 0 4px;
+	opacity: 0.6;
+	cursor: pointer;
+}
+
+.ils_scene_box_edit:hover {
+	opacity: 1;
+}
+
+.ils_scene_box_caret {
+	padding: 0 2px;
+	opacity: 0.7;
+}
+
+.ils_scene_box_content {
+	padding: 5px 8px;
+}
+
+.ils_scene_edit_textarea {
+	width: 100%;
+	min-height: 80px;
+	margin: 4px;
+	padding: 5px;
+	resize: vertical;
+}
+
+.ils_scene_edit_buttons {
+	display: flex;
+	gap: 4px;
+	margin: 0 4px 5px 4px;
+}
+
+.ils_scene_edit_buttons .menu_button {
+	padding: 2px 6px;
+}
+
+/* ===========================
+   Scene Index Panel
+   =========================== */
+
+#ils-scene-panel {
+	padding: 10px;
+}
+
+#ils_scene_panel_scroll {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	overflow-y: auto;
+}
+
+.ils_scene_panel_row {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	padding: 4px 6px;
+	border: 1px solid var(--SmartThemeBorderColor);
+	border-radius: 5px;
+	background-color: var(--black30a);
+	cursor: default;
+}
+
+.ils_scene_panel_row:hover {
+	opacity: 0.9;
+}
+
+.ils_scene_panel_label {
+	flex: 1;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: 0.85rem;
+}
+
+.ils_scene_panel_match {
+	flex: 0 1 auto;
+	max-width: 40%;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: 0.8rem;
+	opacity: 0.8;
+	/* Reserved for future AI-search results */
+}
+
+.ils_scene_panel_tokens {
+	font-size: 0.8rem;
+	opacity: 0.7;
+	white-space: nowrap;
+}
+
+.ils_scene_panel_btn {
+	padding: 0 4px;
+	opacity: 0.6;
+	cursor: pointer;
+}
+
+.ils_scene_panel_btn:hover {
+	opacity: 1;
+}
+
+.ils_scene_panel_empty {
+	padding: 10px;
+	text-align: center;
+	opacity: 0.7;
+}

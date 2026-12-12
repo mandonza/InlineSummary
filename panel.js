@@ -1,0 +1,190 @@
+// SillyTavern - Inline Summary Extension - Scene Index Panel
+
+// =========================
+// Includes/API/Globals
+// =========================
+
+import { doNavbarIconClick } from "../../../../script.js";
+
+import
+{
+	GetILSInstance,
+	IsOperationLockEngaged,
+	SplitSceneMes,
+	GetFoldedOriginalTokens,
+} from './common.js';
+
+import
+{
+	HasOriginalMessages
+} from './index.js';
+
+// =========================
+// Panel Injection
+// =========================
+
+let gPanelInjected = false;
+
+export function InjectScenePanel()
+{
+	if (gPanelInjected)
+		return;
+
+	const holder = document.getElementById("top-settings-holder");
+	if (!holder)
+	{
+		console.error("[ILS] Could not find '#top-settings-holder' to inject the Scene Index panel.");
+		return;
+	}
+
+	const drawer = document.createElement("div");
+	drawer.id = "ils-drawer";
+	drawer.className = "drawer";
+	drawer.innerHTML = `
+		<div class="drawer-toggle drawer-header">
+			<div class="drawer-icon fa-solid fa-list-ul fa-fw closedIcon" title="Scene Index"></div>
+		</div>
+		<div id="ils-scene-panel" class="drawer-content fillLeft closedDrawer">
+			<div id="ils_scene_panel_scroll" class="scrollableInner"></div>
+		</div>`;
+
+	holder.appendChild(drawer);
+
+	// ST's auto-binding only covers drawers present at load, bind manually.
+	$('#ils-drawer .drawer-toggle').on('click', doNavbarIconClick);
+	$('#ils-drawer .drawer-toggle').on('click', function()
+	{
+		// Rebuild after the open/close toggle settles, if the panel is now open and dirty.
+		setTimeout(() =>
+		{
+			if ($('#ils-scene-panel').hasClass('openDrawer'))
+			{
+				const ilsInstance = GetILSInstance();
+				if (ilsInstance.panelDirty)
+					RebuildScenePanel();
+			}
+		}, 50);
+	});
+
+	gPanelInjected = true;
+}
+
+// =========================
+// Panel Rebuild
+// =========================
+
+function GetSceneRowLabel(msgObject)
+{
+	const { header, body } = SplitSceneMes(msgObject.mes);
+
+	let labelText = header.trim();
+
+	// Legacy fallback: first non-empty line of the body
+	if (!labelText)
+	{
+		for (const line of body.split("\n"))
+		{
+			const trimmed = line.trim();
+			if (trimmed)
+			{
+				labelText = trimmed;
+				break;
+			}
+		}
+	}
+
+	return labelText || "(untitled scene)";
+}
+
+export function RebuildScenePanel()
+{
+	const ilsInstance = GetILSInstance();
+
+	const scroll = document.getElementById("ils_scene_panel_scroll");
+	if (!scroll)
+		return;
+
+	if (IsOperationLockEngaged())
+	{
+		ilsInstance.panelDirty = true;
+		return;
+	}
+
+	// Don't burn cycles rebuilding a drawer the user can't see
+	if (!$("#ils-scene-panel").hasClass("openDrawer"))
+	{
+		ilsInstance.panelDirty = true;
+		return;
+	}
+	ilsInstance.panelDirty = false;
+
+	const stContext = SillyTavern.getContext();
+	const panel = $(scroll);
+	panel.empty();
+
+	stContext.chat.forEach((msg, i) =>
+	{
+		if (!HasOriginalMessages(msg))
+			return;
+
+		const row = document.createElement("div");
+		row.className = "ils_scene_panel_row";
+		row.setAttribute("data-msgid", i);
+
+		const label = document.createElement("div");
+		label.className = "ils_scene_panel_label";
+		label.textContent = GetSceneRowLabel(msg);
+		label.title = label.textContent;
+
+		// Reserved for future AI-search results
+		const matchCol = document.createElement("div");
+		matchCol.className = "ils_scene_panel_match";
+
+		const tokens = document.createElement("div");
+		tokens.className = "ils_scene_panel_tokens";
+		tokens.textContent = "~" + GetFoldedOriginalTokens(msg) + "t";
+		tokens.title = "Original message tokens";
+
+		const eye = document.createElement("div");
+		eye.className = "ils_scene_panel_btn interactable fa-solid " + (msg.is_system ? "fa-eye-slash" : "fa-eye");
+		eye.title = msg.is_system ? "Include scene in prompts" : "Exclude scene from prompts";
+		eye.tabIndex = 0;
+		eye.addEventListener("click", async () =>
+		{
+			if (IsOperationLockEngaged())
+				return;
+
+			msg.is_system = !msg.is_system;
+			$(`.mes[mesid="${i}"]`).attr('is_system', String(msg.is_system));
+			await stContext.saveChatConditional();
+
+			eye.className = "ils_scene_panel_btn interactable fa-solid " + (msg.is_system ? "fa-eye-slash" : "fa-eye");
+			eye.title = msg.is_system ? "Include scene in prompts" : "Exclude scene from prompts";
+		});
+
+		const jump = document.createElement("div");
+		jump.className = "ils_scene_panel_btn interactable fa-solid fa-crosshairs";
+		jump.title = "Jump to scene";
+		jump.tabIndex = 0;
+		jump.addEventListener("click", async () =>
+		{
+			await stContext.executeSlashCommandsWithOptions(`/chat-scrollto ${i}`);
+		});
+
+		row.appendChild(label);
+		row.appendChild(matchCol);
+		row.appendChild(tokens);
+		row.appendChild(eye);
+		row.appendChild(jump);
+
+		panel.append(row);
+	});
+
+	if (panel.children().length === 0)
+	{
+		const empty = document.createElement("div");
+		empty.className = "ils_scene_panel_empty";
+		empty.textContent = "No scenes in this chat.";
+		panel.append(empty);
+	}
+}

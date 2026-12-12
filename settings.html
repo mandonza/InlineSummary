@@ -61,6 +61,10 @@
 				<textarea class="text_pole textarea_compact" id="ils_setting_summ_cont_end" rows="1" title="A marker inserted around content to be summarised"></textarea>
 				<label>Summary Prompt End</label>
 				<textarea class="text_pole textarea_compact" id="ils_setting_prompt_end" rows="5" title="End Summary Prompt, inserted at the end of the prompt"></textarea>
+				<label>Scene Header Prompt</label>
+				<textarea class="text_pole textarea_compact" id="ils_setting_prompt_header" rows="2" title="Describes the content of the scene Header field (title, in-story date/time, locations, characters)"></textarea>
+				<label>Scene Abstract Prompt</label>
+				<textarea class="text_pole textarea_compact" id="ils_setting_prompt_abstract" rows="2" title="Describes the content of the scene Abstract field (one succinct sentence). The abstract is not sent in normal prompts."></textarea>
 				<label>Response Token Limit (0 for Use Global)</label>
 				<input class="neo-range-input" type="number" id="ils_setting_token_limit" min="0" max="9999999999" step="1" value="0">
 			</div>
@@ -124,6 +128,10 @@
 				<label class="checkbox_label" title="Restore Legacy summary messages">
 					<input type="checkbox" id="ils_setting_do_legacy_recovery">
 					<span>Restore legacy summary messages. (Can be disabled if you've do not have chats with summaries generated before v1.2)</span>
+				</label>
+				<label class="checkbox_label" title="Hide swipe buttons on scene summary messages">
+					<input type="checkbox" id="ils_setting_hide_scene_swipe">
+					<span>Hide swipe buttons on scene summaries</span>
 				</label>
 			</div>
 		</div>

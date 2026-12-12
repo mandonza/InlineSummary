@@ -1,5 +1,12 @@
 # Full Changelog
 
+#### v1.3.0
+Scenes now have a three-field structure: **Header** (title + in-story date/time, locations, characters), **Abstract** (one succinct sentence, not sent in prompts, reserved for future AI search), and the **Summary** body. All three are produced in a single LLM call with an app-locked JSON response instruction, with new user-editable settings describing the Header and Abstract content.<br>
+Each field renders as its own collapsible box with its own edit pencil, so any LLM mistake can be corrected safely. The native edit pencil is hidden on scenes as raw whole-scene editing would break the field structure.<br>
+Legacy scenes keep working as-is and are upgraded automatically when re-summarised.<br>
+Added a Scene Index drawer panel (top bar) listing all top-level scenes with header text, token counts, a jump button, and an eye toggle to exclude a scene from AI prompts while keeping it visible in the UI.<br>
+Added an optional setting to hide swipe buttons on scene summaries.
+
 #### v1.2.3
 Added two optional alternative preset slots. Each configured slot adds its own AI Summary and Re-Summarise buttons, allowing summaries to be generated with different extension settings without changing the main preset.<br>
 AI and manual summaries can now be created from a single selected message by selecting the same message as both the start and end.<br>

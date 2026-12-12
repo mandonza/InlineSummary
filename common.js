@@ -11,6 +11,8 @@ export const kDefaultsFile = `${kExtensionFolderPath}/defaults.json`;
 export const kExtraDataKey = "ILS_Data";
 export const kOriginalMessagesKey = "OriginalMessages";
 export const kMessageEstimatedTokenCountKey = "EstimatedTokens";
+export const kAbstractKey = "Abstract";                  // ILS_Data.Abstract
+export const kHeaderDelimiter = "\n<<<ILS_HEADER>>>\n";  // header | body separator inside mes
 
 const kILSGlobalKey = Symbol.for("InlineSummary.ILS");
 
@@ -90,6 +92,65 @@ export function Debounce(fn, delay)
 		clearTimeout(timeout);
 		timeout = setTimeout(() => fn.apply(this, args), delay);
 	};
+}
+
+// =========================
+// Scene Structure Helpers
+// =========================
+
+// Scene `mes` layout: `<header><kHeaderDelimiter><body>`
+// Legacy scenes have no delimiter and are treated as body-only.
+
+export function SplitSceneMes(mes)
+{
+	const str = (typeof mes === "string") ? mes : "";
+	const idx = str.indexOf(kHeaderDelimiter);
+	if (idx === -1)
+		return { header: "", body: str };
+
+	return { header: str.slice(0, idx), body: str.slice(idx + kHeaderDelimiter.length) };
+}
+
+export function JoinSceneMes(header, body)
+{
+	return ((header ?? "") + kHeaderDelimiter + (body ?? ""));
+}
+
+export function IsStructuredScene(msgObject)
+{
+	if (!msgObject)
+		return false;
+
+	if (typeof msgObject[kExtraDataKey]?.[kAbstractKey] === "string")
+		return true;
+
+	return (typeof msgObject.mes === "string") && msgObject.mes.includes(kHeaderDelimiter);
+}
+
+export function GetFoldedOriginalTokens(msgObject)
+{
+	const originals = msgObject?.[kExtraDataKey]?.[kOriginalMessagesKey];
+	if (!Array.isArray(originals))
+		return 0;
+
+	const estimatedTokens = msgObject?.[kExtraDataKey]?.[kMessageEstimatedTokenCountKey]
+		?? msgObject?.extra?.[kExtraDataKey]?.[kMessageEstimatedTokenCountKey]
+		?? null;
+
+	let origTokens = 0;
+	for (let i = 0; i < originals.length; ++i)
+	{
+		const msg = originals[i];
+
+		if (msg?.is_system)
+			continue;
+
+		const cachedTokenCount = estimatedTokens?.[i];
+		// token_count does include reasoning, which we do not summarise, so only use it on chats where we do our own maths.
+		origTokens += Number((cachedTokenCount == null) ? (msg?.extra?.token_count ?? 0) : cachedTokenCount) || 0;
+	}
+
+	return origTokens;
 }
 
 // =========================

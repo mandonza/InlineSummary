@@ -40,13 +40,18 @@ import
 	kExtraDataKey,
 	kOriginalMessagesKey,
 	kMessageEstimatedTokenCountKey,
+	kAbstractKey,
 	ShowError,
 	ShowWarning,
 	Sleep,
 	SafeJsonStringify,
+	Debounce,
 	GetILSInstance,
 	IsOperationLockEngaged,
-	GetMessageByIndex
+	GetMessageByIndex,
+	SplitSceneMes,
+	JoinSceneMes,
+	IsStructuredScene
 } from './common.js';
 
 import
@@ -63,7 +68,14 @@ import
 	MakeSummaryPrompt,
 	StartGenerate,
 	FinishGenerate,
+	ParseStructuredSceneResponse,
 } from './generate.js'
+
+import
+{
+	InjectScenePanel,
+	RebuildScenePanel
+} from './panel.js'
 
 // =========================
 // Helpers
@@ -178,7 +190,7 @@ function RecoverOldData(msgObject)
 // Chat Message Functions
 // =========================
 
-function HasOriginalMessages(msgObject)
+export function HasOriginalMessages(msgObject)
 {
 	return msgObject && msgObject[kExtraDataKey] && Array.isArray(msgObject[kExtraDataKey][kOriginalMessagesKey]);
 }
@@ -211,6 +223,7 @@ async function CreateEmptySummaryMessage(originalMessages, stContext, ilsSetting
 	summary[kExtraDataKey] = {};
 	summary[kExtraDataKey][kOriginalMessagesKey] = originalMessages;
 	summary[kExtraDataKey][kMessageEstimatedTokenCountKey] = await Promise.all(originalMessages.map(item => stContext.getTokenCountAsync(item.mes)));
+	summary[kExtraDataKey][kAbstractKey] = "";
 
 	return summary;
 }
@@ -298,9 +311,19 @@ async function PopulateSummaryMessage(stContext, summaryMsg, msgText, msgReasoni
 {
 	const ilsInstance = GetILSInstance();
 	const runRegex = (ilsInstance.regexEnabled && ilsSettings.regexPostGenerate);
+	const applyRegex = (text) => runRegex
+		? getRegexedString(text, regex_placement.AI_OUTPUT, { isPrompt: false, isEdit: true, depth: 0 })
+		: text;
 
 	if (msgText != null)
-		summaryMsg.mes = runRegex ? getRegexedString(msgText, regex_placement.AI_OUTPUT, { isPrompt: false, isEdit: true, depth: 0 }) : msgText;
+	{
+		// Distribute the structured scene response into its fields:
+		// header + body go into `mes`, abstract goes into ILS_Data.Abstract.
+		const { header, body, abstract } = ParseStructuredSceneResponse(msgText);
+		summaryMsg.mes = JoinSceneMes(applyRegex(header), applyRegex(body));
+		summaryMsg[kExtraDataKey] ??= {};
+		summaryMsg[kExtraDataKey][kAbstractKey] = applyRegex(abstract);
+	}
 
 	if (msgReasoning != null)
 		summaryMsg.extra.reasoning = runRegex ? getRegexedString(msgReasoning, regex_placement.REASONING, { isPrompt: false, isEdit: true, depth: 0 }) : msgReasoning;
@@ -380,6 +403,9 @@ async function GenerateSummaryAI(ilsSettings = GetCurrentSettings())
 			const mesTextElement = summaryMsgElement.querySelector(".mes_text");
 			if (mesTextElement)
 			{
+				// Make sure it's visible, scenes normally hide it in favour of the scene boxes
+				mesTextElement.style.display = "";
+
 				// Create and insert loading spinner
 				// We don't need to delete the spinner as reloading the chat will destroy it for us.
 				const spinner = MakeSpinner();
@@ -409,6 +435,8 @@ async function GenerateSummaryAI(ilsSettings = GetCurrentSettings())
 	if (chatReload2)
 		BringIntoView(selection.start, ilsSettings);
 
+	RebuildScenePanel();
+
 	return genResponse.isOk && chatReload2;
 }
 
@@ -430,7 +458,8 @@ async function GenerateSummaryManual()
 	const originalMessages = stContext.chat.slice(selection.start, selection.end + 1);
 
 	const newSummaryMsg = await CreateEmptySummaryMessage(originalMessages, stContext, ilsSettings);
-	newSummaryMsg.mes = "_Manual Summary_\n_Edit and replace this message with a summary_";
+	newSummaryMsg.mes = JoinSceneMes("Manual Summary", "_Edit and replace this message with a summary_");
+	newSummaryMsg[kExtraDataKey][kAbstractKey] = "_Edit and replace this field with a short abstract_";
 	newSummaryMsg.send_date = getMessageTimeStamp();
 	newSummaryMsg.extra.api = "custom";
 	newSummaryMsg.extra.model = "Inline Summary Extension - Manual Summary";
@@ -450,6 +479,8 @@ async function GenerateSummaryManual()
 	if (chatReload)
 		BringIntoView(selection.start, ilsSettings);
 	ilsInstance.operationLock = false;
+
+	RebuildScenePanel();
 
 	return chatReload;
 }
@@ -506,6 +537,9 @@ async function RegenerateSummary(msgIndex, ilsSettings = GetCurrentSettings())
 		const mesTextElement = summaryMsgElement.querySelector(".mes_text");
 		if (mesTextElement)
 		{
+			// Make sure it's visible, scenes normally hide it in favour of the scene boxes
+			mesTextElement.style.display = "";
+
 			// Create and insert loading spinner
 			// We don't need to delete the spinner as reloading the chat will destroy it for us.
 			const spinner = MakeSpinner();
@@ -530,6 +564,8 @@ async function RegenerateSummary(msgIndex, ilsSettings = GetCurrentSettings())
 	ilsInstance.operationLock = false;
 
 	BringIntoView(msgIndex, ilsSettings);
+
+	RebuildScenePanel();
 }
 
 // =========================
@@ -785,6 +821,8 @@ const kHeaderButtons = [
 			ilsInstance.operationLock = false;
 
 			BringIntoView(msgIndex, ilsSettings);
+
+			RebuildScenePanel();
 		}
 	},
 	// Regenerate
@@ -913,12 +951,38 @@ function RefreshMessageElements(messageDiv, msgIndex)
 			messageDiv.querySelector(".mes_block")?.appendChild(newOrigMsgDiv);
 		}
 
-		// Remove swipe button on Summaries as swiping on a summary would likely break stuff
-		/* Revert for now, apparently causes issues on mobile?
-		const swipeButton = messageDiv.querySelector(".swipeRightBlock");
-		if (swipeButton)
-			swipeButton.remove();
-		*/
+		// Scene field boxes (Header / Summary / Abstract), inserted before the originals root
+		if (!messageDiv.querySelector(".ils_scene_fields_block"))
+		{
+			const sceneBlock = CreateSceneFieldsBlock(msgIndex, msgObject);
+			const mesBlock = messageDiv.querySelector(".mes_block");
+			const origRoot = messageDiv.querySelector(".ils_original_messages_root");
+			if (origRoot)
+				mesBlock.insertBefore(sceneBlock, origRoot);
+			else
+				mesBlock?.appendChild(sceneBlock);
+		}
+
+		// Hide the native edit pencil on scenes: it edits raw `mes` and would corrupt the header/body delimiter.
+		// Per-field editing is provided by the scene box pencils instead.
+		const mesEdit = messageDiv.querySelector(".mes_edit");
+		if (mesEdit)
+			mesEdit.style.display = "none";
+
+		// The scene boxes present the full content, hide the raw message text
+		// as it would show the internal header delimiter.
+		const mesText = messageDiv.querySelector(".mes_text");
+		if (mesText)
+			mesText.style.display = "none";
+
+		// Optionally remove swipe buttons on scenes as swiping on a summary would likely break stuff.
+		// Off by default, was previously reverted due to mobile issues.
+		if (GetCurrentSettings().hideSceneSwipeButtons)
+		{
+			const swipeButton = messageDiv.querySelector(".swipeRightBlock");
+			if (swipeButton)
+				swipeButton.remove();
+		}
 	}
 	else if (existingOrigMsgDiv)
 	{
@@ -1203,6 +1267,255 @@ function HandleMessagesHeaderClick(containerHeaderDiv)
 }
 
 // =========================
+// Scene Field Display Handling
+// =========================
+
+const kSceneFieldLabels = {
+	header: "Header",
+	body: "Summary",
+	abstract: "Abstract",
+};
+
+function GetSceneFieldValue(msgObject, field)
+{
+	const { header, body } = SplitSceneMes(msgObject.mes);
+
+	switch (field)
+	{
+		case "header":
+			return header;
+		case "abstract":
+			return (typeof msgObject[kExtraDataKey]?.[kAbstractKey] === "string") ? msgObject[kExtraDataKey][kAbstractKey] : "";
+		default:
+			return body;
+	}
+}
+
+async function SetSceneFieldValue(stContext, msgObject, field, newValue)
+{
+	if (field === "abstract")
+	{
+		msgObject[kExtraDataKey] ??= {};
+		msgObject[kExtraDataKey][kAbstractKey] = newValue;
+	}
+	else if (field === "header")
+	{
+		const { body } = SplitSceneMes(msgObject.mes);
+		msgObject.mes = JoinSceneMes(newValue, body);
+	}
+	else
+	{
+		const { header } = SplitSceneMes(msgObject.mes);
+		msgObject.mes = JoinSceneMes(header, newValue);
+	}
+
+	msgObject.extra.token_count = await stContext.getTokenCountAsync(msgObject.mes);
+}
+
+function CreateSceneBox(stContext, msgIndex, msgObject, field, text, expanded)
+{
+	const box = document.createElement("div");
+	box.className = "ils_scene_box";
+	box.setAttribute("data-ils-scene-field", field);
+	box.setAttribute("data-ils-scene-msgid", msgIndex);
+
+	// Header Row (label + edit pencil + collapse caret)
+	const headerRow = document.createElement("div");
+	headerRow.className = "ils_scene_box_header";
+
+	const labelEl = document.createElement("div");
+	labelEl.className = "ils_scene_box_label";
+	labelEl.textContent = kSceneFieldLabels[field] ?? field;
+
+	const editBtn = document.createElement("div");
+	editBtn.className = "ils_scene_box_edit interactable";
+	editBtn.classList.add("fa-solid", "fa-pen");
+	editBtn.title = "Edit " + (kSceneFieldLabels[field] ?? field);
+	editBtn.setAttribute("data-ils-scene-field", field);
+	editBtn.setAttribute("data-ils-scene-msgid", msgIndex);
+	editBtn.tabIndex = 0;
+
+	const caret = document.createElement("div");
+	caret.className = "ils_scene_box_caret fa-solid " + (expanded ? "fa-caret-down" : "fa-caret-right");
+
+	headerRow.appendChild(labelEl);
+	headerRow.appendChild(editBtn);
+	headerRow.appendChild(caret);
+
+	// Content
+	const content = document.createElement("div");
+	content.className = "ils_scene_box_content ils_mes_text";
+	content.innerHTML = stContext.messageFormatting(text !== "" ? text : "_empty_", msgObject.name || "Summary", false, false, msgIndex);
+	content.style.display = expanded ? "" : "none";
+
+	box.appendChild(headerRow);
+	box.appendChild(content);
+
+	return box;
+}
+
+function CreateSceneFieldsBlock(msgIndex, msgObject)
+{
+	const stContext = SillyTavern.getContext();
+	const ilsInstance = GetILSInstance();
+	ilsInstance.sceneBoxState ??= {};
+
+	const isStructured = IsStructuredScene(msgObject);
+	const { header, body } = SplitSceneMes(msgObject.mes);
+	const abstract = (typeof msgObject[kExtraDataKey]?.[kAbstractKey] === "string") ? msgObject[kExtraDataKey][kAbstractKey] : "";
+
+	const block = document.createElement("div");
+	block.className = "ils_scene_fields_block";
+	block.setAttribute("mesid", msgIndex);
+
+	const makeBox = (field, text, defaultExpanded) =>
+	{
+		const key = msgIndex + ":" + field;
+		const expanded = ilsInstance.sceneBoxState[key] ?? defaultExpanded;
+		return CreateSceneBox(stContext, msgIndex, msgObject, field, text, expanded);
+	};
+
+	if (isStructured)
+	{
+		block.appendChild(makeBox("header", header, true));
+		block.appendChild(makeBox("body", body, true));
+		block.appendChild(makeBox("abstract", abstract, false));
+	}
+	else
+	{
+		// Legacy scene: render as a single Summary box with the full message
+		block.appendChild(makeBox("body", msgObject.mes, true));
+	}
+
+	return block;
+}
+
+function RebuildSceneFieldsBlock(msgIndex)
+{
+	const stContext = SillyTavern.getContext();
+	const msgObject = GetMessageByIndex(msgIndex, stContext);
+	const messageDiv = document.querySelector(`.mes[mesid="${msgIndex}"]`);
+	if (!messageDiv || !msgObject)
+		return;
+
+	messageDiv.querySelector(".ils_scene_fields_block")?.remove();
+
+	const sceneBlock = CreateSceneFieldsBlock(msgIndex, msgObject);
+	const mesBlock = messageDiv.querySelector(".mes_block");
+	const origRoot = messageDiv.querySelector(".ils_original_messages_root");
+	if (origRoot)
+		mesBlock.insertBefore(sceneBlock, origRoot);
+	else
+		mesBlock?.appendChild(sceneBlock);
+}
+
+function ToggleSceneBox(headerRow)
+{
+	const ilsInstance = GetILSInstance();
+	ilsInstance.sceneBoxState ??= {};
+
+	const box = headerRow.closest(".ils_scene_box");
+	if (!box)
+		return;
+
+	const msgId = box.getAttribute("data-ils-scene-msgid");
+	const field = box.getAttribute("data-ils-scene-field");
+	if (msgId == null || field == null)
+		return;
+
+	const key = msgId + ":" + field;
+	const content = box.querySelector(".ils_scene_box_content");
+	const caret = box.querySelector(".ils_scene_box_caret");
+	if (!content)
+		return;
+
+	const nowExpanded = content.style.display === "none";
+	content.style.display = nowExpanded ? "" : "none";
+	ilsInstance.sceneBoxState[key] = nowExpanded;
+
+	if (caret)
+		caret.className = "ils_scene_box_caret fa-solid " + (nowExpanded ? "fa-caret-down" : "fa-caret-right");
+}
+
+function StartSceneFieldEdit(msgIndex, field)
+{
+	const stContext = SillyTavern.getContext();
+	const msgObject = GetMessageByIndex(msgIndex, stContext);
+	if (!msgObject)
+		return;
+
+	const box = document.querySelector(`.mes[mesid="${msgIndex}"] .ils_scene_box[data-ils-scene-field="${field}"]`);
+	if (!box || box.querySelector(".edit_textarea"))
+		return;
+
+	const content = box.querySelector(".ils_scene_box_content");
+	if (!content)
+		return;
+
+	const textarea = document.createElement("textarea");
+	textarea.className = "edit_textarea mdHotkeys ils_scene_edit_textarea";
+	textarea.value = GetSceneFieldValue(msgObject, field);
+
+	const buttonRow = document.createElement("div");
+	buttonRow.className = "ils_scene_edit_buttons";
+
+	const confirmBtn = document.createElement("div");
+	confirmBtn.className = "ils_scene_edit_confirm menu_button interactable fa-solid fa-check";
+	confirmBtn.title = "Confirm";
+	confirmBtn.setAttribute("data-ils-scene-field", field);
+	confirmBtn.setAttribute("data-ils-scene-msgid", msgIndex);
+	confirmBtn.tabIndex = 0;
+
+	const cancelBtn = document.createElement("div");
+	cancelBtn.className = "ils_scene_edit_cancel menu_button interactable fa-solid fa-xmark";
+	cancelBtn.title = "Cancel";
+	cancelBtn.setAttribute("data-ils-scene-field", field);
+	cancelBtn.setAttribute("data-ils-scene-msgid", msgIndex);
+	cancelBtn.tabIndex = 0;
+
+	buttonRow.appendChild(confirmBtn);
+	buttonRow.appendChild(cancelBtn);
+
+	content.style.display = "none";
+	box.appendChild(textarea);
+	box.appendChild(buttonRow);
+}
+
+function CancelSceneFieldEdit(box)
+{
+	box.querySelector(".ils_scene_edit_textarea")?.remove();
+	box.querySelector(".ils_scene_edit_buttons")?.remove();
+
+	const content = box.querySelector(".ils_scene_box_content");
+	if (content)
+	{
+		const msgId = box.getAttribute("data-ils-scene-msgid");
+		const field = box.getAttribute("data-ils-scene-field");
+		const ilsInstance = GetILSInstance();
+		ilsInstance.sceneBoxState ??= {};
+		const expanded = ilsInstance.sceneBoxState[msgId + ":" + field] ?? true;
+		content.style.display = expanded ? "" : "none";
+	}
+}
+
+async function ConfirmSceneFieldEdit(msgIndex, field, box)
+{
+	const stContext = SillyTavern.getContext();
+	const msgObject = GetMessageByIndex(msgIndex, stContext);
+	const textarea = box.querySelector(".ils_scene_edit_textarea");
+	if (!msgObject || !textarea)
+		return;
+
+	// Rewrite only the edited field
+	await SetSceneFieldValue(stContext, msgObject, field, textarea.value);
+
+	await stContext.saveChatConditional();
+
+	RebuildSceneFieldsBlock(msgIndex);
+	RebuildScenePanel();
+}
+
+// =========================
 // Event Handlers
 // =========================
 function MainClickHandler(e)
@@ -1227,6 +1540,46 @@ function MainClickHandler(e)
 	if (containerHeaderDiv)
 	{
 		HandleMessagesHeaderClick(containerHeaderDiv);
+		return;
+	}
+
+	// Scene Box Edit Buttons
+	const sceneEditBtn = e.target.closest(".ils_scene_box_edit");
+	if (sceneEditBtn)
+	{
+		const msgIndex = Number(sceneEditBtn.getAttribute("data-ils-scene-msgid"));
+		const field = sceneEditBtn.getAttribute("data-ils-scene-field");
+		if (!isNaN(msgIndex) && field)
+			StartSceneFieldEdit(msgIndex, field);
+		return;
+	}
+
+	// Scene Box Edit Confirm/Cancel
+	const confirmBtn = e.target.closest(".ils_scene_edit_confirm");
+	if (confirmBtn)
+	{
+		const msgIndex = Number(confirmBtn.getAttribute("data-ils-scene-msgid"));
+		const field = confirmBtn.getAttribute("data-ils-scene-field");
+		const box = confirmBtn.closest(".ils_scene_box");
+		if (!isNaN(msgIndex) && field && box)
+			ConfirmSceneFieldEdit(msgIndex, field, box);
+		return;
+	}
+
+	const cancelBtn = e.target.closest(".ils_scene_edit_cancel");
+	if (cancelBtn)
+	{
+		const box = cancelBtn.closest(".ils_scene_box");
+		if (box)
+			CancelSceneFieldEdit(box);
+		return;
+	}
+
+	// Scene Box Collapse Toggle
+	const sceneHeaderDiv = e.target.closest(".ils_scene_box_header");
+	if (sceneHeaderDiv)
+	{
+		ToggleSceneBox(sceneHeaderDiv);
 		return;
 	}
 
@@ -1276,11 +1629,14 @@ async function OnChatChanged(data)
 			await SaveAndReloadChat(stContext, "Failed to Save and Reload chat while recovering legacy summaries... Well, that's less than ideal.");
 		}
 	}
+
+	RebuildScenePanel();
 }
 
 function OnMoreMsgLoaded(data)
 {
 	RefreshAllMessageButtons();
+	RebuildScenePanel();
 }
 
 function OnMainApiChanged(data)
@@ -1378,6 +1734,8 @@ async function RestoreCommand(namedArgs, unnamedArgs)
 
 	stContext.activateSendButtons();
 	ilsInstance.operationLock = false;
+
+	RebuildScenePanel();
 
 	return "";
 }
@@ -1566,6 +1924,13 @@ jQuery(async () =>
 		{
 			for (const m of mutations)
 			{
+				// Native eye toggles change the `is_system` attribute, ST emits no event for hiding
+				if (m.type === "attributes")
+				{
+					ilsInstance.debouncedPanelRebuild();
+					continue;
+				}
+
 				for (const node of m.addedNodes)
 				{
 					if (node.classList?.contains("mes"))
@@ -1578,12 +1943,16 @@ jQuery(async () =>
 			}
 		});
 
-		ilsInstance.chatObs.observe(chatContainer, { childList: true, subtree: true });
+		ilsInstance.chatObs.observe(chatContainer, { childList: true, subtree: true, attributes: true, attributeFilter: ["is_system"] });
 	}
 	else
 	{
 		console.error("[ILS] Failed to setup Observer.")
 	}
+
+	// Scene Index Panel
+	InjectScenePanel();
+	ilsInstance.debouncedPanelRebuild = Debounce(RebuildScenePanel, 250);
 
 	// Other Events
 	const kEventsToRegister = [

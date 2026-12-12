@@ -7,6 +7,8 @@ const kDefaultSettings = Object.freeze({
 	startPrompt: "Undefined",
 	midPrompt: "",
 	endPrompt: "",
+	headerPrompt: "Undefined",
+	abstractPrompt: "Undefined",
 	historicalContexDepth: -1,
 	historicalContextStartMarker: "<Historical_Context>",
 	historicalContextEndMarker: "</Historical_Context>",
@@ -24,6 +26,7 @@ const kDefaultSettings = Object.freeze({
 	summaryNameMode: "custom",
 	summaryName: "Summary",
 	doLegacyRecovery: true,
+	hideSceneSwipeButtons: false,
 });
 
 // =========================
@@ -123,6 +126,14 @@ export async function LoadSettings(stContext, index)
 		{
 			case "startPrompt":
 				activeSettings.startPrompt = defaultsJson.defaultPrompt;
+				break;
+
+			case "headerPrompt":
+				activeSettings.headerPrompt = defaultsJson.defaultHeaderPrompt;
+				break;
+
+			case "abstractPrompt":
+				activeSettings.abstractPrompt = defaultsJson.defaultAbstractPrompt;
 				break;
 
 			default:
@@ -227,6 +238,12 @@ export async function OnSettingChanged(event)
 		case "ils_setting_prompt_end":
 			gSettings.endPrompt = val;
 			break;
+		case "ils_setting_prompt_header":
+			gSettings.headerPrompt = val;
+			break;
+		case "ils_setting_prompt_abstract":
+			gSettings.abstractPrompt = val;
+			break;
 		case "ils_setting_use_different_profile":
 			gSettings.useDifferentProfile = event.target.checked;
 			break;
@@ -269,6 +286,9 @@ export async function OnSettingChanged(event)
 			break;
 		case "ils_setting_do_legacy_recovery":
 			gSettings.doLegacyRecovery = event.target.checked;
+			break;
+		case "ils_setting_hide_scene_swipe":
+			gSettings.hideSceneSwipeButtons = event.target.checked;
 			break;
 		default:
 			return; // unknown setting
@@ -443,6 +463,8 @@ export async function UpdateSettingsUI()
 	$("#ils_setting_prompt_main").val(gSettings.startPrompt);
 	$("#ils_setting_prompt_mid").val(gSettings.midPrompt);
 	$("#ils_setting_prompt_end").val(gSettings.endPrompt);
+	$("#ils_setting_prompt_header").val(gSettings.headerPrompt);
+	$("#ils_setting_prompt_abstract").val(gSettings.abstractPrompt);
 	$("#ils_setting_token_limit").val(gSettings.tokenLimit);
 	$("#ils_setting_smr_name_custom_val").val(gSettings.summaryName);
 	$("#ils_setting_auto_scroll").prop("checked", gSettings.autoScroll);
@@ -452,6 +474,7 @@ export async function UpdateSettingsUI()
 	$("#ils_setting_use_different_profile").prop("checked", gSettings.useDifferentProfile);
 	$("#ils_setting_use_specified_api_preset").prop("checked", gSettings.useDifferentApiPreset);
 	$("#ils_setting_do_legacy_recovery").prop("checked", gSettings.doLegacyRecovery);
+	$("#ils_setting_hide_scene_swipe").prop("checked", gSettings.hideSceneSwipeButtons);
 
 	const radio = document.querySelector(`input[name="ils_setting_radio_smr_name"][value="${gSettings.summaryNameMode}"]`);
 	if (radio)
@@ -645,6 +668,8 @@ export function SetupOnSettingChangeEvents()
 	$("#ils_setting_prompt_main").on("input", Debounce(OnSettingChanged, 500));
 	$("#ils_setting_prompt_mid").on("input", Debounce(OnSettingChanged, 500));
 	$("#ils_setting_prompt_end").on("input", Debounce(OnSettingChanged, 500));
+	$("#ils_setting_prompt_header").on("input", Debounce(OnSettingChanged, 500));
+	$("#ils_setting_prompt_abstract").on("input", Debounce(OnSettingChanged, 500));
 	$("#ils_setting_smr_name_custom_val").on("input", Debounce(OnSettingChanged, 500));
 	$("#ils_setting_token_limit").on("input", OnSettingChanged);
 	$("#ils_setting_use_different_profile").on("change", OnSettingChanged);
@@ -658,6 +683,7 @@ export function SetupOnSettingChangeEvents()
 	$("#ils_setting_enable_regex_pre_generate").on("change", OnSettingChanged);
 	$("#ils_setting_enable_regex_post_generate").on("change", OnSettingChanged);
 	$("#ils_setting_enable_multi_msg_prompt").on("change", OnSettingChanged);
+	$("#ils_setting_hide_scene_swipe").on("change", OnSettingChanged);
 
 	$("#ils_setting_sp_new").on("click", OnSettingSpNew);
 	$("#ils_setting_sp_delete").on("click", OnSettingSpDelete);
