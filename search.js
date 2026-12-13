@@ -53,8 +53,43 @@ function NormalizeMatchText(text)
 		.replace(/\s+/g, " ");
 }
 
+// Lightweight English stemming: returns the set of stem candidates for a
+// word so morphological variants still match each other (dream/dreams/
+// dreamed/dreaming). A trailing doubled consonant variant covers words
+// like running -> runn -> run.
+function GetStemCandidates(word)
+{
+	const candidates = new Set([word]);
+
+	let stem = word;
+	if (stem.length > 4 && stem.endsWith("ies"))
+		stem = stem.slice(0, -3) + "y"; // studies -> study
+	else if (stem.length > 4 && stem.endsWith("ves"))
+		stem = stem.slice(0, -3) + "f"; // knives -> knife
+	else if (stem.length > 5 && stem.endsWith("ing"))
+		stem = stem.slice(0, -3); // dreaming -> dream
+	else if (stem.length > 4 && stem.endsWith("ed"))
+		stem = stem.slice(0, -2); // dreamed -> dream
+	else if (stem.length > 4 && stem.endsWith("es"))
+		stem = stem.slice(0, -2); // boxes -> box
+	else if (stem.length > 3 && stem.endsWith("s"))
+		stem = stem.slice(0, -1); // dreams -> dream
+
+	candidates.add(stem);
+
+	if (stem.length > 3 && stem.endsWith("e"))
+		candidates.add(stem.slice(0, -1)); // knife -> knif (matches knives)
+
+	if (stem.length > 3 && stem[stem.length - 1] === stem[stem.length - 2])
+		candidates.add(stem.slice(0, -1)); // running -> runn -> run
+
+	return candidates;
+}
+
 // True if any keyword of any hidden scene matches the newest content
-// (the pending user message text and the AI response behind it).
+// (the pending user message text and the AI response behind it). Single
+// words match leniently through stemming; multi-word keywords must appear
+// as the exact phrase.
 function KeywordMatchTriggered(stContext, pendingText)
 {
 	const chat = stContext.chat;
@@ -80,6 +115,16 @@ function KeywordMatchTriggered(stContext, pendingText)
 	if (deltaText === "")
 		return false;
 
+	// Stem candidates for every word of the delta text
+	const deltaStems = new Set();
+	for (const word of deltaText.split(" "))
+	{
+		if (word === "")
+			continue;
+		for (const stem of GetStemCandidates(word))
+			deltaStems.add(stem);
+	}
+
 	for (const msg of chat)
 	{
 		// Only hidden scenes matter: visible ones need no trigger
@@ -94,9 +139,21 @@ function KeywordMatchTriggered(stContext, pendingText)
 			if (keyword === "")
 				continue;
 
-			const boundaryRegex = new RegExp(`(^|\\s)${keyword.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}($|\\s)`);
-			if (boundaryRegex.test(deltaText))
-				return true;
+			// Multi-word keywords: exact phrase match
+			if (keyword.includes(" "))
+			{
+				const boundaryRegex = new RegExp(`(^|\\s)${keyword.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}($|\\s)`);
+				if (boundaryRegex.test(deltaText))
+					return true;
+				continue;
+			}
+
+			// Single-word keywords: stemmed match
+			for (const stem of GetStemCandidates(keyword))
+			{
+				if (deltaStems.has(stem))
+					return true;
+			}
 		}
 	}
 
