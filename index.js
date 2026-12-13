@@ -74,6 +74,7 @@ import
 	BuildMigrateScenePrompt,
 	ParseMigrateSceneResponse,
 	ExtractFieldText,
+	AppendPostHistoryInstructions,
 } from './generate.js'
 
 import
@@ -625,7 +626,7 @@ async function MigrateScene(msgIndex)
 
 		ShowBoxSpinner(msgIndex, "body");
 
-		const promptMsg = [{ content: BuildMigrateScenePrompt(sourceText, ilsSettings), role: "user" }];
+		const promptMsg = AppendPostHistoryInstructions([{ content: BuildMigrateScenePrompt(sourceText, ilsSettings), role: "user" }], ilsSettings);
 		const genStart = await StartGenerate(stContext, promptMsg, ilsSettings.tokenLimit);
 		const genResponse = await FinishGenerate(stContext, genStart);
 
@@ -692,7 +693,7 @@ async function RegenerateSceneField(msgIndex, field)
 
 		ShowBoxSpinner(msgIndex, field);
 
-		const promptMsg = [{ content: BuildSceneFieldPrompt(field, sourceText, ilsSettings), role: "user" }];
+		const promptMsg = AppendPostHistoryInstructions([{ content: BuildSceneFieldPrompt(field, sourceText, ilsSettings), role: "user" }], ilsSettings);
 		const genStart = await StartGenerate(stContext, promptMsg, ilsSettings.tokenLimit);
 		const genResponse = await FinishGenerate(stContext, genStart);
 

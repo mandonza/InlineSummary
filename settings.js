@@ -16,6 +16,8 @@ const kDefaultSettings = Object.freeze({
 	autoSearchMode: "off",
 	autoSearchMessageDepth: 5,
 	autoSearchStalenessDepth: 5,
+	postHistoryInstructions: "",
+	postHistoryRole: "user",
 	historicalContexDepth: -1,
 	historicalContextStartMarker: "<Historical_Context>",
 	historicalContextEndMarker: "</Historical_Context>",
@@ -303,6 +305,12 @@ export async function OnSettingChanged(event)
 				gSettings.autoSearchStalenessDepth = Number.isNaN(parsed) ? 5 : Math.max(0, parsed);
 			}
 			break;
+		case "ils_setting_phi":
+			gSettings.postHistoryInstructions = val;
+			break;
+		case "ils_setting_phi_role":
+			gSettings.postHistoryRole = val;
+			break;
 		case "ils_setting_use_different_profile":
 			gSettings.useDifferentProfile = event.target.checked;
 			break;
@@ -529,6 +537,8 @@ export async function UpdateSettingsUI()
 	$("#ils_setting_search_msg_depth").val(gSettings.searchMsgDepth);
 	$("#ils_setting_auto_search_msg_depth").val(gSettings.autoSearchMessageDepth);
 	$("#ils_setting_auto_search_staleness_depth").val(gSettings.autoSearchStalenessDepth);
+	$("#ils_setting_phi").val(gSettings.postHistoryInstructions);
+	$("#ils_setting_phi_role").val(gSettings.postHistoryRole);
 	$("#ils_setting_token_limit").val(gSettings.tokenLimit);
 	$("#ils_setting_smr_name_custom_val").val(gSettings.summaryName);
 	$("#ils_setting_auto_scroll").prop("checked", gSettings.autoScroll);
@@ -780,6 +790,8 @@ export function SetupOnSettingChangeEvents()
 	$("#ils_setting_search_msg_depth").on("input", OnSettingChanged);
 	$("#ils_setting_auto_search_msg_depth").on("input", OnSettingChanged);
 	$("#ils_setting_auto_search_staleness_depth").on("input", OnSettingChanged);
+	$("#ils_setting_phi").on("input", Debounce(OnSettingChanged, 500));
+	$("#ils_setting_phi_role").on("change", OnSettingChanged);
 	$("#ils_setting_smr_name_custom_val").on("input", Debounce(OnSettingChanged, 500));
 	$("#ils_setting_token_limit").on("input", OnSettingChanged);
 	$("#ils_setting_use_different_profile").on("change", OnSettingChanged);

@@ -332,10 +332,10 @@ export function MakeSearchPrompt(scenes, contextMessages, ilsSettings)
 	// App-locked structure instruction
 	parts.push(BuildSearchStructureInstruction());
 
-	return [{
+	return AppendPostHistoryInstructions([{
 		content: parts.join("\n\n"),
 		role: "user",
-	}];
+	}], ilsSettings);
 }
 
 // Tolerant parser for the scene search response. Returns [{ index, reason }];
@@ -417,6 +417,18 @@ export function ParseSearchResponse(rawText)
 		});
 	}
 	return entries;
+}
+
+// Appends the user's Post-History Instructions (if configured) as the very
+// last message of a prompt, with the selected role. Empty = ignored.
+export function AppendPostHistoryInstructions(promptMsg, ilsSettings)
+{
+	const phi = (typeof ilsSettings?.postHistoryInstructions === "string") ? ilsSettings.postHistoryInstructions.trim() : "";
+	if (phi === "")
+		return promptMsg;
+
+	const role = (["user", "system", "assistant"].includes(ilsSettings?.postHistoryRole)) ? ilsSettings.postHistoryRole : "user";
+	return [...promptMsg, { content: phi, role }];
 }
 
 // =========================
@@ -577,7 +589,7 @@ export async function MakeSummaryPrompt(msgIndex, numMsgAfterSummary, originalMe
 			role: "user" }]
 	}
 
-	return { promptOk: true, promptMsg: summaryPromptMessages, promptError: "" };
+	return { promptOk: true, promptMsg: AppendPostHistoryInstructions(summaryPromptMessages, ilsSettings), promptError: "" };
 }
 
 export async function StartGenerate(stContext, promptMsg, responseTokenLimit = 0)

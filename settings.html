@@ -141,6 +141,17 @@
 			</div>
 			<hr style="margin: 5px 0;">
 			<div class="setting-row">
+				<label>Post-History Instructions</label>
+				<textarea class="text_pole textarea_compact" id="ils_setting_phi" rows="3" title="If not empty, appended as the very last message of ALL prompts this extension runs, with the selected role. Leave empty to ignore."></textarea>
+				<label for="ils_setting_phi_role">Post-History Instructions Role</label>
+				<select id="ils_setting_phi_role" class="flex1 text_pole" title="Role used for the Post-History Instructions message">
+					<option value="user">User</option>
+					<option value="system">System</option>
+					<option value="assistant">AI Assistant</option>
+				</select>
+			</div>
+			<hr style="margin: 5px 0;">
+			<div class="setting-row">
 				<span>Misc Settings</span>
 				<label class="checkbox_label" title="Restore Legacy summary messages">
 					<input type="checkbox" id="ils_setting_do_legacy_recovery">
