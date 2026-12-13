@@ -601,8 +601,26 @@ function ShowBoxSpinner(msgIndex, field)
 	content.appendChild(MakeSpinner());
 }
 
-// Generates the missing Header/Abstract/Keywords of a legacy scene from its
-// own summary body, keeping the body untouched. Uses the user's active connection.
+// A scene is migratable when it is legacy (no structured fields at all) or
+// structured but with header, abstract and keywords all empty.
+function SceneNeedsMigration(msgObject)
+{
+	if (!HasOriginalMessages(msgObject))
+		return false;
+
+	if (!IsStructuredScene(msgObject))
+		return true;
+
+	const { header } = SplitSceneMes(msgObject.mes);
+	const abstract = (typeof msgObject[kExtraDataKey]?.[kAbstractKey] === "string") ? msgObject[kExtraDataKey][kAbstractKey].trim() : "";
+	const keywords = (typeof msgObject[kExtraDataKey]?.[kKeywordsKey] === "string") ? msgObject[kExtraDataKey][kKeywordsKey].trim() : "";
+
+	return header.trim() === "" && abstract === "" && keywords === "";
+}
+
+// Generates the missing Header/Abstract/Keywords of a legacy or empty-fields
+// scene from its own summary body, keeping the body untouched. Uses the user's
+// active connection.
 async function MigrateScene(msgIndex)
 {
 	if (IsOperationLockEngaged())
@@ -610,7 +628,7 @@ async function MigrateScene(msgIndex)
 
 	const stContext = SillyTavern.getContext();
 	const msgObject = GetMessageByIndex(msgIndex, stContext);
-	if (!msgObject || !HasOriginalMessages(msgObject) || IsStructuredScene(msgObject))
+	if (!SceneNeedsMigration(msgObject))
 		return;
 
 	const ilsInstance = GetILSInstance();
@@ -1028,7 +1046,7 @@ const kHeaderButtons = [
 			await RegenerateSummary(msgIndex, GetCurrentSettings(2));
 		}
 	},
-	// Migrate legacy scene: generate Header/Abstract/Keywords from the summary body
+	// Migrate scene: generate Header/Abstract/Keywords from the summary body
 	{
 		className: "ils_hdr_btn_migrate",
 		icon: "fa-wand-magic-sparkles",
@@ -1037,8 +1055,7 @@ const kHeaderButtons = [
 		ShowCondition(msgIndex)
 		{
 			const stContext = SillyTavern.getContext();
-			const msgObject = GetMessageByIndex(msgIndex, stContext);
-			return HasOriginalMessages(msgObject) && !IsStructuredScene(msgObject);
+			return SceneNeedsMigration(GetMessageByIndex(msgIndex, stContext));
 		},
 
 		async OnClick(msgIndex)
