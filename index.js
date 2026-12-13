@@ -656,6 +656,8 @@ async function MigrateScene(msgIndex)
 	catch (e)
 	{
 		ShowError("Failed to migrate the scene.", e);
+		// Restore the box UI, the scene data was left untouched
+		RebuildSceneFieldsBlock(msgIndex);
 	}
 	finally
 	{
@@ -711,6 +713,8 @@ async function RegenerateSceneField(msgIndex, field)
 	catch (e)
 	{
 		ShowError("Failed to regenerate the scene field.", e);
+		// Restore the box UI, the scene data was left untouched
+		RebuildSceneFieldsBlock(msgIndex);
 	}
 	finally
 	{
