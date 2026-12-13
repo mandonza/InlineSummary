@@ -690,8 +690,13 @@ async function RegenerateSceneField(msgIndex, field)
 
 	try
 	{
-		const { body } = SplitSceneMes(msgObject.mes);
-		const sourceText = (body !== "") ? body : msgObject.mes;
+		const { header, body } = SplitSceneMes(msgObject.mes);
+
+		// Source material: the summary body, plus the header when available.
+		// The header field itself is regenerated from the body only.
+		let sourceText = (field === "header") ? body : (header !== "" ? header + "\n\n" + body : body);
+		if (sourceText === "")
+			sourceText = msgObject.mes;
 
 		ShowBoxSpinner(msgIndex, field);
 
