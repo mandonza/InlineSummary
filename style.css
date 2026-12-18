@@ -317,7 +317,8 @@ So instead python scirpt generates equivalent style that can be used instead, th
 }
 
 /* Same styling as the character card name in ST's character drawer */
-#ils_scene_panel_title {
+#ils_scene_panel_title,
+#codex_panel_title {
 	flex: 1;
 	font-weight: bolder;
 	font-size: var(--mainFontSize);
@@ -345,17 +346,20 @@ So instead python scirpt generates equivalent style that can be used instead, th
 	color: #ef5350;
 }
 
-#ils_scene_panel_pin {
+#ils_scene_panel_pin,
+#codex_panel_pin {
 	padding: 2px 6px;
 	opacity: 0.6;
 	cursor: pointer;
 }
 
-#ils_scene_panel_pin:hover {
+#ils_scene_panel_pin:hover,
+#codex_panel_pin:hover {
 	opacity: 1;
 }
 
-#ils_scene_panel_pin.ils_panel_pinned {
+#ils_scene_panel_pin.ils_panel_pinned,
+#codex_panel_pin.ils_panel_pinned {
 	opacity: 1;
 	color: var(--SmartThemeEmColor);
 	transform: rotate(45deg);

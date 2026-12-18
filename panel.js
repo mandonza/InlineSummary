@@ -23,6 +23,7 @@ import
 import
 {
 	SyncDrawersFromScene,
+	RebuildCodexPanel,
 } from './codex.js';
 
 import
@@ -93,6 +94,7 @@ export function InjectScenePanel()
 	$('#ils-drawer .drawer-toggle').on('click', function()
 	{
 		SyncDrawersFromScene();
+		RebuildCodexPanel();
 	});
 	$('#ils-drawer .drawer-toggle').on('click', function()
 	{

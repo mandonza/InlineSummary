@@ -10,6 +10,7 @@ import
 {
 	GetILSInstance,
 	IsOperationLockEngaged,
+	ShowError,
 	ShowWarning,
 } from './common.js';
 
@@ -205,9 +206,6 @@ export function InjectCodexPanel()
 	drawer.id = "codex-drawer";
 	drawer.className = "drawer";
 	drawer.innerHTML = `
-		<div class="drawer-toggle drawer-header">
-			<div class="drawer-icon fa-solid fa-book fa-fw closedIcon" title="Codex"></div>
-		</div>
 		<div id="codex-panel" class="drawer-content fillRight closedDrawer">
 			<div class="ils_scene_panel_toolbar">
 				<div id="codex_panel_title">Codex</div>
@@ -233,17 +231,11 @@ export function InjectCodexPanel()
 
 	holder.appendChild(drawer);
 
-	// ST's auto-binding only covers drawers present at load, bind manually.
-	$('#codex-drawer .drawer-toggle').on('click', function()
-	{
-		doNavbarToggle(this);
-		SyncDrawersFromCodex();
-	});
-
+	// The Codex drawer has no top bar button of its own: it is opened and
+	// closed together with the Scene Index panel (see SyncDrawersFromScene).
 	$('#codex_panel_pin').on('click', function()
 	{
 		const pinned = $('#codex-panel').toggleClass('pinnedOpen').hasClass('pinnedOpen');
-		$('#codex-drawer .drawer-icon').toggleClass('drawerPinnedOpen', pinned);
 		$(this).toggleClass('ils_panel_pinned', pinned);
 	});
 
@@ -255,41 +247,15 @@ export function InjectCodexPanel()
 	RebuildCodexPanel();
 }
 
-function doNavbarToggle(toggleElement)
-{
-	// Same logic as ST's doNavbarIconClick, applied to one drawer
-	const icon = $(toggleElement).find('.drawer-icon');
-	const drawer = $(toggleElement).parent().find('.drawer-content');
-	const wasOpen = drawer.hasClass('openDrawer');
-
-	icon.toggleClass('openIcon closedIcon');
-	drawer.toggleClass('closedDrawer openDrawer');
-	return !wasOpen;
-}
-
-// Both drawers open and close together, unless the target drawer is pinned.
-function SetDrawerOpen(drawerSelector, toggleSelector, open)
-{
-	const drawer = $(drawerSelector);
-	if (drawer.hasClass('pinnedOpen'))
-		return;
-
-	const wasOpen = drawer.hasClass('openDrawer');
-	if (wasOpen === open)
-		return;
-
-	drawer.toggleClass('closedDrawer openDrawer');
-	$(toggleSelector).find('.drawer-icon').toggleClass('closedIcon openIcon');
-}
-
+// The Codex drawer follows the Scene Index drawer's state, unless pinned.
 export function SyncDrawersFromScene()
 {
-	SetDrawerOpen('#codex-panel', '#codex-drawer .drawer-toggle', $('#ils-scene-panel').hasClass('openDrawer'));
-}
+	const sceneOpen = $('#ils-scene-panel').hasClass('openDrawer');
+	const drawer = $('#codex-panel');
+	if (drawer.hasClass('pinnedOpen') || drawer.hasClass('openDrawer') === sceneOpen)
+		return;
 
-export function SyncDrawersFromCodex()
-{
-	SetDrawerOpen('#ils-scene-panel', '#ils-drawer .drawer-toggle', $('#codex-panel').hasClass('openDrawer'));
+	drawer.toggleClass('closedDrawer openDrawer');
 }
 
 // =========================
@@ -414,10 +380,22 @@ export function RebuildCodexPanel()
 
 async function OpenCodexEntryEditor(uid)
 {
+	try
+	{
+		await OpenCodexEntryEditorInner(uid);
+	}
+	catch (e)
+	{
+		ShowError("Codex entry editor failed.", e);
+	}
+}
+
+async function OpenCodexEntryEditorInner(uid)
+{
 	const stContext = SillyTavern.getContext();
 	const entry = (uid !== null) ? GetCodexEntry(stContext, uid) : null;
 
-	const { callGenericPopup, POPUP_TYPE } = await import('../../../../scripts/popup.js');
+	const { callGenericPopup, POPUP_TYPE, POPUP_RESULT } = await import('../../../../scripts/popup.js');
 
 	const form = document.createElement("div");
 	form.className = "codex_editor_form";
