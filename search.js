@@ -91,7 +91,7 @@ function GetStemCandidates(word)
 // (the pending user message text and the AI response behind it). Single
 // words match leniently through stemming; multi-word keywords must appear
 // as the exact phrase.
-function KeywordMatchTriggered(stContext, pendingText)
+function KeywordMatchTriggered(stContext)
 {
 	const chat = stContext.chat;
 
@@ -108,9 +108,6 @@ function KeywordMatchTriggered(stContext, pendingText)
 			return msg.mes;
 		});
 	}
-
-	if (pendingText)
-		deltaParts.push(pendingText);
 
 	const deltaText = NormalizeMatchText(deltaParts.join(" "));
 	if (deltaText === "")
@@ -162,47 +159,26 @@ function KeywordMatchTriggered(stContext, pendingText)
 }
 
 // =========================
-// Pre-Send Interception
+// Auto Search Gate (ST generation interceptor)
 // =========================
-// The auto search must NEVER run nested inside ST's Generate() (shared
-// generation globals get polluted). Instead, the send trigger itself is
-// intercepted before Generate is ever entered: the search runs to full
-// completion first, then the send is re-triggered natively.
+// The gate runs inside ST's generation interceptor (manifest
+// generate_interceptor), which ST awaits AFTER the outgoing history is
+// assembled and BEFORE the prompt is combined - the sanctioned blocking
+// point. The pending user message is already part of the chat here, so
+// the keyword delta (last two messages) always contains it.
 
-let gInterceptionInstalled = false;
-let gSuppressNextSend = false;
-
-function HandleInterceptedSend(e)
+// Evaluates the auto search gate. Called from the generation interceptor.
+export async function RunAutoSceneSearchGate()
 {
-	// Re-triggered send after a search, let it through untouched
-	if (gSuppressNextSend)
-	{
-		gSuppressNextSend = false;
-		return;
-	}
-
-	// A generation is already streaming: ST handles queued sends natively,
-	// never intercept mid-generation
-	if ($("#mes_stop").css("display") !== "none")
+	const mode = GetAutoSearchMode();
+	if (mode === "off")
 		return;
 
 	if (IsOperationLockEngaged())
 		return;
 
-	const mode = GetAutoSearchMode();
-	if (mode === "off")
-		return;
-
 	const stContext = SillyTavern.getContext();
 	const chat = stContext.chat;
-	const pendingText = String($("#send_textarea").val() ?? "").trim();
-	const lastMessage = chat[chat.length - 1];
-
-	// Empty input with the last message from the character is ST's native
-	// "continue": no new content, so no search is warranted.
-	if (pendingText === "" && lastMessage && !lastMessage.is_user)
-		return;
-
 	const ilsInstance = GetILSInstance();
 	const ilsSettings = GetCurrentSettings();
 
@@ -222,8 +198,9 @@ function HandleInterceptedSend(e)
 			shouldSearch = messagesSinceSearch >= Math.max(1, Number(ilsSettings.autoSearchMessageDepth) || 5);
 			break;
 		case "keywords":
-			shouldSearch = KeywordMatchTriggered(stContext, pendingText);
+			shouldSearch = KeywordMatchTriggered(stContext);
 			break;
+
 	}
 
 	// Staleness fallback: force a search after too many sends without one
@@ -238,43 +215,7 @@ function HandleInterceptedSend(e)
 		return;
 	}
 
-	// Hold the send, run the search to completion, then replay it natively.
-	// The two generations never overlap.
-	e.preventDefault();
-	e.stopPropagation();
-
-	RunSceneSearch(true).finally(() =>
-	{
-		gSuppressNextSend = true;
-		$("#send_but").trigger("click");
-	});
-}
-
-export function SetupAutoSearchInterception()
-{
-	if (gInterceptionInstalled)
-		return;
-	gInterceptionInstalled = true;
-
-	// Capture phase so we run before ST's own handlers
-	document.addEventListener("click", (e) =>
-	{
-		if (!(e.target instanceof Element) || !e.target.closest("#send_but"))
-			return;
-
-		HandleInterceptedSend(e);
-	}, true);
-
-	document.addEventListener("keydown", (e) =>
-	{
-		if (e.key !== "Enter" || e.shiftKey || e.ctrlKey || e.altKey || e.metaKey)
-			return;
-
-		if (!(e.target instanceof Element) || e.target.id !== "send_textarea")
-			return;
-
-		HandleInterceptedSend(e);
-	}, true);
+	await RunSceneSearch(true);
 }
 
 // =========================

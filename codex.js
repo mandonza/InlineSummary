@@ -13,6 +13,8 @@ import
 	ShowWarning,
 } from './common.js';
 
+import { promptManager } from '../../../openai.js';
+
 // =========================
 // Codex Storage
 // =========================
@@ -99,6 +101,94 @@ export async function DeleteCodexEntry(stContext, uid)
 	codex.entries.splice(index, 1);
 	SaveCodex(stContext);
 	return true;
+}
+
+// =========================
+// Prompt Manager Injection
+// =========================
+
+// A single "ILS Codex Entries" box is registered into the Chat Completion
+// Preset's prompt list (same pattern as other extensions). The user drags it
+// to control the injection position; at generation time the interceptor
+// writes the composed entry text into its content.
+
+const kCodexPromptId = "ils_codex_entries";
+
+// Idempotent: patches stale rows, adds the row if missing, inserts it into
+// the character's prompt order after 'main'/'chatHistory'. Safe to call often.
+export function EnsureCodexPromptRegistered()
+{
+	if (!promptManager)
+		return false;
+
+	const existing = promptManager.getPromptById(kCodexPromptId);
+	if (!existing)
+	{
+		// system_prompt MUST be false: ST only honors the drag position for
+		// non-system-prompt entries; flagged ones are dropped from completions.
+		promptManager.addPrompt({
+			name: "ILS Codex Entries",
+			content: "",
+			system_prompt: false,
+			role: "system",
+			marker: false,
+			enabled: true,
+			extension: true,
+		}, kCodexPromptId);
+	}
+	else
+	{
+		if (!existing.role) existing.role = "system";
+		if (!existing.extension) existing.extension = true;
+		existing.system_prompt = false;
+		if (existing.name !== "ILS Codex Entries") existing.name = "ILS Codex Entries";
+	}
+
+	if (promptManager.activeCharacter)
+	{
+		const order = promptManager.getPromptOrderForCharacter(promptManager.activeCharacter);
+		if (order && !order.find(e => e.identifier === kCodexPromptId))
+		{
+			const anchorIdx = order.findIndex(e => e.identifier === "main" || e.identifier === "chatHistory");
+			if (anchorIdx >= 0)
+				order.splice(anchorIdx + 1, 0, { identifier: kCodexPromptId, enabled: true });
+			else
+				order.push({ identifier: kCodexPromptId, enabled: true });
+		}
+	}
+
+	return true;
+}
+
+// Composes the text of all entries selected for injection.
+function GetCodexInjectionText(stContext)
+{
+	const entries = GetCodexEntries(stContext).filter(entry => entry.mode !== "none");
+
+	const parts = [];
+	for (const entry of entries)
+	{
+		const content = ((entry.mode === "short") ? entry.short : entry.detailed) ?? "";
+		if (content.trim() === "")
+			continue;
+		const title = (entry.title ?? "").trim();
+		parts.push(title !== "" ? `${title}\n${content.trim()}` : content.trim());
+	}
+
+	return parts.join("\n\n");
+}
+
+// Writes the composed entry text into the prompt manager box. Called by the
+// generation interceptor, before the prompt is assembled.
+export function WriteCodexPromptContent()
+{
+	if (!EnsureCodexPromptRegistered())
+		return;
+
+	const stContext = SillyTavern.getContext();
+	const pmEntry = promptManager.getPromptById(kCodexPromptId);
+	if (pmEntry)
+		pmEntry.content = GetCodexInjectionText(stContext);
 }
 
 // =========================

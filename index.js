@@ -85,13 +85,15 @@ import
 
 import
 {
-	SetupAutoSearchInterception,
+	RunAutoSceneSearchGate,
 } from './search.js'
 
 import
 {
 	InjectCodexPanel,
 	RebuildCodexPanel,
+	EnsureCodexPromptRegistered,
+	WriteCodexPromptContent,
 } from './codex.js'
 
 // =========================
@@ -1933,6 +1935,7 @@ async function OnChatChanged(data)
 
 	RebuildScenePanel();
 	RebuildCodexPanel();
+	EnsureCodexPromptRegistered();
 }
 
 function OnMoreMsgLoaded(data)
@@ -1945,6 +1948,23 @@ function OnMainApiChanged(data)
 {
 	UpdateSettingsUI();
 }
+
+// =========================
+// ST Generation Interceptor (manifest: generate_interceptor)
+// =========================
+// Called by ST after the outgoing history is assembled and before the prompt
+// is combined - the sanctioned blocking point. Background (quiet) generations
+// get no searches and no Codex content.
+async function ILS_generate_interceptor(chat, contextSize, abort, type)
+{
+	if (type === "quiet")
+		return;
+
+	await RunAutoSceneSearchGate();
+	WriteCodexPromptContent();
+}
+
+globalThis.ILS_generate_interceptor = ILS_generate_interceptor;
 
 async function OnMessageEdited(data)
 {
@@ -2264,6 +2284,7 @@ jQuery(async () =>
 	// Scene Index Panel + Codex Panel
 	InjectScenePanel();
 	InjectCodexPanel();
+	EnsureCodexPromptRegistered();
 	ilsInstance.debouncedPanelRebuild = Debounce(RebuildScenePanel, 250);
 
 	// Other Events
@@ -2273,9 +2294,6 @@ jQuery(async () =>
 		{ type: stContext.eventTypes.MAIN_API_CHANGED, handler: OnMainApiChanged },
 		{ type: stContext.eventTypes.MESSAGE_EDITED, handler: OnMessageEdited },
 	];
-
-	// Pre-send auto scene search interception (never nests into Generate)
-	SetupAutoSearchInterception();
 
 	for (const { type, handler } of kEventsToRegister)
 	{
