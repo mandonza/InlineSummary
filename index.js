@@ -92,8 +92,6 @@ import
 {
 	InjectCodexPanel,
 	RebuildCodexPanel,
-	ApplyCodexInjection,
-	PrimeCodexInjection,
 } from './codex.js'
 
 // =========================
@@ -1948,36 +1946,6 @@ function OnMainApiChanged(data)
 	UpdateSettingsUI();
 }
 
-// Passive tracker: background (quiet) generations must never receive the
-// Codex injection, it is pointless pollution for them. Real generations get
-// the Codex primed into an extension prompt as the guaranteed injection.
-function OnGenerationStartedQuietTracker(type, options, dryRun)
-{
-	const ilsInstance = GetILSInstance();
-	ilsInstance.quietGeneration = (type === "quiet") || !!(options?.quiet_prompt);
-
-	if (!ilsInstance.quietGeneration && !dryRun)
-		PrimeCodexInjection();
-}
-
-// Codex sentinel injection into the final assembled prompts
-async function OnChatCompletionPromptReady(eventData)
-{
-	// Token inspections and background generations never get the Codex
-	if (eventData.dryRun || GetILSInstance().quietGeneration)
-		return;
-
-	ApplyCodexInjection(eventData.chat);
-}
-
-async function OnGenerateAfterCombinePrompts(eventData)
-{
-	if (typeof eventData.prompt !== "string" || eventData.dryRun || GetILSInstance().quietGeneration)
-		return;
-
-	ApplyCodexInjection(eventData.prompt);
-}
-
 async function OnMessageEdited(data)
 {
 	const msgIdx = Number(data);
@@ -2304,9 +2272,6 @@ jQuery(async () =>
 		{ type: stContext.eventTypes.MORE_MESSAGES_LOADED, handler: OnMoreMsgLoaded },
 		{ type: stContext.eventTypes.MAIN_API_CHANGED, handler: OnMainApiChanged },
 		{ type: stContext.eventTypes.MESSAGE_EDITED, handler: OnMessageEdited },
-		{ type: stContext.eventTypes.GENERATION_STARTED, handler: OnGenerationStartedQuietTracker },
-		{ type: stContext.eventTypes.CHAT_COMPLETION_PROMPT_READY, handler: OnChatCompletionPromptReady },
-		{ type: stContext.eventTypes.GENERATE_AFTER_COMBINE_PROMPTS, handler: OnGenerateAfterCombinePrompts },
 	];
 
 	// Pre-send auto scene search interception (never nests into Generate)

@@ -1,6 +1,5 @@
 // SillyTavern - Inline Summary Extension - Codex
-// A simplified lore book: entries stored per-chat in the chat metadata,
-// injected into prompts through a sentinel box in the Chat Completion Preset.
+// A simplified lore book: entries stored per-chat in the chat metadata.
 
 // =========================
 // Includes/API/Globals
@@ -13,11 +12,6 @@ import
 	ShowError,
 	ShowWarning,
 } from './common.js';
-
-import
-{
-	GetCurrentSettings,
-} from './settings.js';
 
 // =========================
 // Codex Storage
@@ -105,115 +99,6 @@ export async function DeleteCodexEntry(stContext, uid)
 	codex.entries.splice(index, 1);
 	SaveCodex(stContext);
 	return true;
-}
-
-// =========================
-// Sentinel Injection
-// =========================
-
-const kCodexInjectKey = "ILS_Codex";
-
-// Composes the text of all entries selected for injection.
-function GetCodexInjectionText(stContext)
-{
-	const entries = GetCodexEntries(stContext).filter(entry => entry.mode !== "none");
-
-	const parts = [];
-	for (const entry of entries)
-	{
-		const content = ((entry.mode === "short") ? entry.short : entry.detailed) ?? "";
-		if (content.trim() === "")
-			continue;
-		const title = (entry.title ?? "").trim();
-		parts.push(title !== "" ? `${title}\n${content.trim()}` : content.trim());
-	}
-
-	return parts.join("\n\n");
-}
-
-// Called when a real (non-background) generation starts: primes the Codex
-// content into an extension prompt slot so it is included even when the
-// sentinel box is missing from the preset. Chat completion APIs only, as
-// text completion prompts bake extension prompts into the string, which
-// would double-inject when the sentinel is also present.
-export function PrimeCodexInjection()
-{
-	const stContext = SillyTavern.getContext();
-	const ilsSettings = GetCurrentSettings();
-
-	if ((stContext.mainApi ?? "").toLowerCase() !== "openai")
-		return;
-
-	const text = GetCodexInjectionText(stContext);
-	if (text === "")
-	{
-		stContext.setExtensionPrompt(kCodexInjectKey, "", 0, 0);
-		return;
-	}
-
-	const depth = Math.max(0, Number(ilsSettings.codexDepth) || 4);
-	stContext.setExtensionPrompt(kCodexInjectKey, text, 0, depth, false, "system"); // 0 = extension_prompt_types.IN_PROMPT
-}
-
-function ClearCodexInjection(stContext)
-{
-	stContext.setExtensionPrompt(kCodexInjectKey, "", 0, 0);
-}
-
-// Replaces the sentinel message in the final assembled prompt with the
-// injected Codex content. `chat` may be a messages array (chat completion)
-// or a flat string (text completion). When the sentinel is absent, the
-// extension prompt primed at generation start does the injecting instead.
-export function ApplyCodexInjection(prompt)
-{
-	const settings = GetCurrentSettings();
-	const sentinel = (typeof settings.codexSentinel === "string") ? settings.codexSentinel.trim() : "";
-	if (sentinel === "")
-		return prompt;
-
-	const stContext = SillyTavern.getContext();
-	const injectedText = GetCodexInjectionText(stContext);
-
-	// Chat completion: messages array, replace the sentinel message keeping its role
-	if (Array.isArray(prompt))
-	{
-		const index = prompt.findIndex(message => typeof message?.content === "string" && message.content.includes(sentinel));
-
-		// Clear the primed extension prompt: the injection either happened
-		// through the sentinel or through the extension prompt already.
-		ClearCodexInjection(stContext);
-
-		if (index === -1)
-		{
-			// No sentinel: the primed extension prompt did the injecting
-			if (injectedText !== "")
-				console.info("[ILS] Sentinel box not found in the prompt, Codex injected via extension prompt instead.");
-			return prompt;
-		}
-
-		if (injectedText !== "")
-			prompt[index] = { ...prompt[index], content: injectedText };
-		else
-			prompt.splice(index, 1); // Nothing to inject, remove the sentinel so no placeholder leaks
-		return prompt;
-	}
-
-	// Text completion: flat string
-	if (typeof prompt === "string")
-	{
-		if (!prompt.includes(sentinel))
-		{
-			// No sentinel: the primed extension prompt did the injecting
-			ClearCodexInjection(stContext);
-			return prompt;
-		}
-
-		const result = prompt.replaceAll(sentinel, injectedText);
-		ClearCodexInjection(stContext);
-		return result;
-	}
-
-	return prompt;
 }
 
 // =========================
