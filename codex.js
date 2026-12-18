@@ -202,31 +202,32 @@ export function InjectCodexPanel()
 	if (!holder)
 		return;
 
+	// No wrapper drawer element and no top bar button: the panel is driven
+	// entirely by the Scene Index top button, so the top bar layout is
+	// untouched (the panel itself is position:fixed when open).
 	const drawer = document.createElement("div");
-	drawer.id = "codex-drawer";
-	drawer.className = "drawer";
+	drawer.id = "codex-panel";
+	drawer.className = "drawer-content fillRight closedDrawer";
 	drawer.innerHTML = `
-		<div id="codex-panel" class="drawer-content fillRight closedDrawer">
-			<div class="ils_scene_panel_toolbar">
-				<div id="codex_panel_title">Codex</div>
-				<div id="codex_panel_count" title="Number of entries"></div>
-				<div id="codex_panel_total" title="Tokens of the entries injected into prompts (based on their selected visibility)">~0t</div>
-				<div id="codex_panel_pin" class="interactable fa-solid fa-thumbtack" title="Pin panel open"></div>
+		<div class="ils_scene_panel_toolbar">
+			<div id="codex_panel_title">Codex</div>
+			<div id="codex_panel_count" title="Number of entries"></div>
+			<div id="codex_panel_total" title="Tokens of the entries injected into prompts (based on their selected visibility)">~0t</div>
+			<div id="codex_panel_pin" class="interactable fa-solid fa-thumbtack" title="Pin panel open"></div>
+		</div>
+		<div id="codex_panel_scroll" class="scrollableInner"></div>
+		<div class="codex_panel_bottom">
+			<div id="codex_add_btn" class="menu_button menu_button_icon interactable" title="Create a new Codex entry">
+				<i class="fa-solid fa-plus"></i>
+				<span>Add new entry</span>
 			</div>
-			<div id="codex_panel_scroll" class="scrollableInner"></div>
-			<div class="codex_panel_bottom">
-				<div id="codex_add_btn" class="menu_button menu_button_icon interactable" title="Create a new Codex entry">
-					<i class="fa-solid fa-plus"></i>
-					<span>Add new entry</span>
-				</div>
-				<div id="codex_search_btn" class="menu_button menu_button_icon interactable" title="Ask the LLM which entries are relevant to the current moment (coming soon)">
-					<i class="fa-solid fa-magnifying-glass"></i>
-					<span>Find Relevant Entries</span>
-				</div>
-				<div id="codex_auto_btn" class="menu_button menu_button_icon interactable" title="Automatic Codex search (coming soon)">
-					<i class="fa-solid fa-bolt"></i>
-					<span>Auto</span>
-				</div>
+			<div id="codex_search_btn" class="menu_button menu_button_icon interactable" title="Ask the LLM which entries are relevant to the current moment (coming soon)">
+				<i class="fa-solid fa-magnifying-glass"></i>
+				<span>Find Relevant Entries</span>
+			</div>
+			<div id="codex_auto_btn" class="menu_button menu_button_icon interactable" title="Automatic Codex search (coming soon)">
+				<i class="fa-solid fa-bolt"></i>
+				<span>Auto</span>
 			</div>
 		</div>`;
 
