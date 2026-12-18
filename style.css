@@ -519,6 +519,12 @@ So instead python scirpt generates equivalent style that can be used instead, th
 	white-space: nowrap;
 }
 
+#codex_panel_total {
+	font-size: 0.8rem;
+	font-weight: 600;
+	white-space: nowrap;
+}
+
 #codex_panel_scroll {
 	display: flex;
 	flex-direction: column;
@@ -531,8 +537,9 @@ So instead python scirpt generates equivalent style that can be used instead, th
 
 .codex_panel_row {
 	display: flex;
-	flex-direction: column;
-	gap: 2px;
+	flex-direction: row;
+	align-items: center;
+	gap: 8px;
 	padding: 4px 6px;
 	border: 1px solid var(--SmartThemeBorderColor);
 	border-radius: 5px;
@@ -542,6 +549,14 @@ So instead python scirpt generates equivalent style that can be used instead, th
 
 .codex_panel_row:hover {
 	opacity: 0.9;
+}
+
+.codex_panel_content {
+	flex: 1;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
 }
 
 .codex_panel_label {
@@ -563,14 +578,15 @@ So instead python scirpt generates equivalent style that can be used instead, th
 .codex_panel_buttons {
 	display: flex;
 	align-items: center;
-	gap: 6px;
-	margin-top: 2px;
+	gap: 4px;
+	flex: 0 0 auto;
 }
 
 .codex_panel_btn {
-	padding: 0 4px;
-	opacity: 0.5;
+	padding: 2px 4px;
+	opacity: 0.35;
 	cursor: pointer;
+	border-radius: 4px;
 }
 
 .codex_panel_btn:hover {
@@ -579,7 +595,15 @@ So instead python scirpt generates equivalent style that can be used instead, th
 
 .codex_panel_btn.codex_btn_active {
 	opacity: 1;
-	color: var(--SmartThemeEmColor);
+	background-color: var(--SmartThemeEmColor);
+	color: var(--SmartThemeBodyColor);
+}
+
+.codex_panel_delete {
+	margin-left: 10px;
+	border-left: 1px solid var(--SmartThemeBorderColor);
+	padding-left: 8px;
+	opacity: 0.6;
 }
 
 .codex_panel_bottom {

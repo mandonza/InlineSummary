@@ -22,7 +22,7 @@ import
 
 import
 {
-	SyncDrawersFromScene,
+	HandleTopButtonForCodex,
 	RebuildCodexPanel,
 } from './codex.js';
 
@@ -90,10 +90,15 @@ export function InjectScenePanel()
 	holder.appendChild(drawer);
 
 	// ST's auto-binding only covers drawers present at load, bind manually.
-	$('#ils-drawer .drawer-toggle').on('click', doNavbarIconClick);
+	// The top button opens both panels; only unpinned panels are closed by it.
 	$('#ils-drawer .drawer-toggle').on('click', function()
 	{
-		SyncDrawersFromScene();
+		const scenePanel = $('#ils-scene-panel');
+		if (!scenePanel.hasClass('openDrawer') || !scenePanel.hasClass('pinnedOpen'))
+		{
+			doNavbarIconClick.call(this);
+		}
+		HandleTopButtonForCodex();
 		RebuildCodexPanel();
 	});
 	$('#ils-drawer .drawer-toggle').on('click', function()

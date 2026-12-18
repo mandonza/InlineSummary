@@ -210,6 +210,7 @@ export function InjectCodexPanel()
 			<div class="ils_scene_panel_toolbar">
 				<div id="codex_panel_title">Codex</div>
 				<div id="codex_panel_count" title="Number of entries"></div>
+				<div id="codex_panel_total" title="Tokens of the entries injected into prompts (based on their selected visibility)">~0t</div>
 				<div id="codex_panel_pin" class="interactable fa-solid fa-thumbtack" title="Pin panel open"></div>
 			</div>
 			<div id="codex_panel_scroll" class="scrollableInner"></div>
@@ -247,12 +248,13 @@ export function InjectCodexPanel()
 	RebuildCodexPanel();
 }
 
-// The Codex drawer follows the Scene Index drawer's state, unless pinned.
-export function SyncDrawersFromScene()
+// Top button behaviour for the Codex drawer: closed drawers open, open
+// drawers close, pinned drawers are never closed by the button.
+export function HandleTopButtonForCodex()
 {
-	const sceneOpen = $('#ils-scene-panel').hasClass('openDrawer');
 	const drawer = $('#codex-panel');
-	if (drawer.hasClass('pinnedOpen') || drawer.hasClass('openDrawer') === sceneOpen)
+	const isOpen = drawer.hasClass('openDrawer');
+	if (isOpen && drawer.hasClass('pinnedOpen'))
 		return;
 
 	drawer.toggleClass('closedDrawer openDrawer');
@@ -293,6 +295,10 @@ export function RebuildCodexPanel()
 		row.className = "codex_panel_row";
 		row.setAttribute("data-uid", entry.uid);
 
+		// Text content column (title + abstract)
+		const contentCol = document.createElement("div");
+		contentCol.className = "codex_panel_content";
+
 		const label = document.createElement("div");
 		label.className = "codex_panel_label";
 		label.textContent = entry.title || "(untitled entry)";
@@ -301,6 +307,9 @@ export function RebuildCodexPanel()
 		abstract.className = "codex_panel_abstract";
 		abstract.textContent = entry.abstract || entry.short || "";
 		abstract.title = abstract.textContent;
+
+		contentCol.appendChild(label);
+		contentCol.appendChild(abstract);
 
 		const buttonRow = document.createElement("div");
 		buttonRow.className = "codex_panel_buttons";
@@ -328,12 +337,13 @@ export function RebuildCodexPanel()
 			const updated = GetCodexEntry(stContext, entry.uid);
 			shortBtn.classList.toggle("codex_btn_active", updated.mode === "short");
 			detailedBtn.classList.toggle("codex_btn_active", updated.mode === "detailed");
+			UpdateCodexTotal(stContext);
 		};
 		shortBtn.addEventListener("click", () => modeClick("short"));
 		detailedBtn.addEventListener("click", () => modeClick("detailed"));
 
 		const deleteBtn = document.createElement("div");
-		deleteBtn.className = "codex_panel_btn interactable fa-solid fa-trash";
+		deleteBtn.className = "codex_panel_btn codex_panel_delete interactable fa-solid fa-trash";
 		deleteBtn.title = "Delete entry";
 		deleteBtn.tabIndex = 0;
 		deleteBtn.addEventListener("click", async () =>
@@ -351,6 +361,9 @@ export function RebuildCodexPanel()
 		buttonRow.appendChild(detailedBtn);
 		buttonRow.appendChild(deleteBtn);
 
+		// Tooltip shows the short description
+		row.title = entry.short || "";
+
 		// Click anywhere else on the row opens the editor
 		row.addEventListener("click", (e) =>
 		{
@@ -359,8 +372,7 @@ export function RebuildCodexPanel()
 			OpenCodexEntryEditor(entry.uid);
 		});
 
-		row.appendChild(label);
-		row.appendChild(abstract);
+		row.appendChild(contentCol);
 		row.appendChild(buttonRow);
 		panel.append(row);
 	}
@@ -372,6 +384,42 @@ export function RebuildCodexPanel()
 		empty.textContent = "No Codex entries yet. Use 'Add new entry'.";
 		panel.append(empty);
 	}
+
+	UpdateCodexTotal(stContext);
+}
+
+// Counts the tokens of all injected entries (short or detailed, as selected)
+// and updates the panel total. Runs async, updates the display when done.
+async function UpdateCodexTotal(stContext)
+{
+	const entries = GetCodexEntries(stContext).filter(entry => entry.mode !== "none");
+
+	let text = "";
+	for (const entry of entries)
+	{
+		const content = ((entry.mode === "short") ? entry.short : entry.detailed) ?? "";
+		if (content.trim() === "")
+			continue;
+		const title = (entry.title ?? "").trim();
+		text += (title !== "" ? title + "\n" : "") + content + "\n\n";
+	}
+
+	let tokens = 0;
+	if (text.trim() !== "")
+	{
+		try
+		{
+			tokens = await stContext.getTokenCountAsync(text);
+		}
+		catch (e)
+		{
+			tokens = 0;
+		}
+	}
+
+	const totalEl = document.getElementById("codex_panel_total");
+	if (totalEl)
+		totalEl.textContent = "~" + tokens + "t";
 }
 
 // =========================
