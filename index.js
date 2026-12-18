@@ -424,6 +424,10 @@ async function GenerateSummaryAI(ilsSettings = GetCurrentSettings())
 				const spinner = MakeSpinner();
 				mesTextElement.innerHTML = "";
 				mesTextElement.appendChild(spinner);
+
+				// Hide the scene boxes while the generation is in progress,
+				// they would just sit there empty
+				summaryMsgElement.querySelectorAll(".ils_scene_fields_block").forEach((block) => block.style.display = "none");
 			}
 		}
 	}
@@ -559,6 +563,10 @@ async function RegenerateSummary(msgIndex, ilsSettings = GetCurrentSettings())
 			const spinner = MakeSpinner();
 			mesTextElement.innerHTML = "";
 			mesTextElement.appendChild(spinner);
+
+			// Hide the scene boxes while the generation is in progress,
+			// the reload after completion brings them back with fresh content
+			summaryMsgElement.querySelectorAll(".ils_scene_fields_block").forEach((block) => block.style.display = "none");
 		}
 	}
 
