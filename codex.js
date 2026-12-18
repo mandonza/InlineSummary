@@ -111,8 +111,6 @@ export async function DeleteCodexEntry(stContext, uid)
 // Sentinel Injection
 // =========================
 
-let gSentinelNoticeShown = false;
-
 // Replaces the sentinel message in the final assembled prompt with the
 // injected Codex content. `chat` may be a messages array (chat completion)
 // or a flat string (text completion).
@@ -150,7 +148,10 @@ export function ApplyCodexInjection(prompt)
 		{
 			// Only notify when there was Codex content that failed to reach the prompt
 			if (injectedText !== "")
+			{
+				console.info("[ILS] Prompt messages at injection point:", prompt.map(m => `${m?.role}: ${String(m?.content ?? "").slice(0, 50)}`));
 				NotifyMissingSentinel();
+			}
 			return prompt;
 		}
 
@@ -179,12 +180,8 @@ export function ApplyCodexInjection(prompt)
 
 function NotifyMissingSentinel()
 {
-	console.warn("[ILS] Codex injection skipped: the sentinel was not found in the prompt. Add a prompt box in your Chat Completion Preset with the sentinel as its content to control the Codex injection position.");
-	if (!gSentinelNoticeShown)
-	{
-		gSentinelNoticeShown = true;
-		ShowWarning("Codex injection skipped: the sentinel was not found in the prompt.\nCreate a prompt box in your Chat Completion Preset with the sentinel as its content (see the Codex settings).");
-	}
+	console.warn("[ILS] Codex injection skipped: the sentinel was not found in the prompt. Add a prompt box in your Chat Completion Preset with the sentinel as its content, make sure it is enabled in the prompt order, and check it is not being dropped by the token budget.");
+	ShowWarning("Codex injection skipped: the sentinel was not found in the prompt.\nCreate a prompt box in your Chat Completion Preset with the sentinel as its content (see the Codex settings).");
 }
 
 // =========================
