@@ -111,9 +111,59 @@ export async function DeleteCodexEntry(stContext, uid)
 // Sentinel Injection
 // =========================
 
+const kCodexInjectKey = "ILS_Codex";
+
+// Composes the text of all entries selected for injection.
+function GetCodexInjectionText(stContext)
+{
+	const entries = GetCodexEntries(stContext).filter(entry => entry.mode !== "none");
+
+	const parts = [];
+	for (const entry of entries)
+	{
+		const content = ((entry.mode === "short") ? entry.short : entry.detailed) ?? "";
+		if (content.trim() === "")
+			continue;
+		const title = (entry.title ?? "").trim();
+		parts.push(title !== "" ? `${title}\n${content.trim()}` : content.trim());
+	}
+
+	return parts.join("\n\n");
+}
+
+// Called when a real (non-background) generation starts: primes the Codex
+// content into an extension prompt slot so it is included even when the
+// sentinel box is missing from the preset. Chat completion APIs only, as
+// text completion prompts bake extension prompts into the string, which
+// would double-inject when the sentinel is also present.
+export function PrimeCodexInjection()
+{
+	const stContext = SillyTavern.getContext();
+	const ilsSettings = GetCurrentSettings();
+
+	if ((stContext.mainApi ?? "").toLowerCase() !== "openai")
+		return;
+
+	const text = GetCodexInjectionText(stContext);
+	if (text === "")
+	{
+		stContext.setExtensionPrompt(kCodexInjectKey, "", 0, 0);
+		return;
+	}
+
+	const depth = Math.max(0, Number(ilsSettings.codexDepth) || 4);
+	stContext.setExtensionPrompt(kCodexInjectKey, text, 0, depth, false, "system"); // 0 = extension_prompt_types.IN_PROMPT
+}
+
+function ClearCodexInjection(stContext)
+{
+	stContext.setExtensionPrompt(kCodexInjectKey, "", 0, 0);
+}
+
 // Replaces the sentinel message in the final assembled prompt with the
 // injected Codex content. `chat` may be a messages array (chat completion)
-// or a flat string (text completion).
+// or a flat string (text completion). When the sentinel is absent, the
+// extension prompt primed at generation start does the injecting instead.
 export function ApplyCodexInjection(prompt)
 {
 	const settings = GetCurrentSettings();
@@ -122,36 +172,22 @@ export function ApplyCodexInjection(prompt)
 		return prompt;
 
 	const stContext = SillyTavern.getContext();
-	const entries = GetCodexEntries(stContext).filter(entry => entry.mode !== "none");
-
-	let injectedText = "";
-	if (entries.length > 0)
-	{
-		const parts = [];
-		for (const entry of entries)
-		{
-			const content = (entry.mode === "short") ? entry.short : entry.detailed;
-			const contentText = (content ?? "").trim();
-			if (contentText === "")
-				continue;
-			const title = (entry.title ?? "").trim();
-			parts.push(title !== "" ? `${title}\n${contentText}` : contentText);
-		}
-		injectedText = parts.join("\n\n");
-	}
+	const injectedText = GetCodexInjectionText(stContext);
 
 	// Chat completion: messages array, replace the sentinel message keeping its role
 	if (Array.isArray(prompt))
 	{
 		const index = prompt.findIndex(message => typeof message?.content === "string" && message.content.includes(sentinel));
+
+		// Clear the primed extension prompt: the injection either happened
+		// through the sentinel or through the extension prompt already.
+		ClearCodexInjection(stContext);
+
 		if (index === -1)
 		{
-			// Only notify when there was Codex content that failed to reach the prompt
+			// No sentinel: the primed extension prompt did the injecting
 			if (injectedText !== "")
-			{
-				console.info("[ILS] Prompt messages at injection point:", prompt.map(m => `${m?.role}: ${String(m?.content ?? "").slice(0, 50)}`));
-				NotifyMissingSentinel();
-			}
+				console.info("[ILS] Sentinel box not found in the prompt, Codex injected via extension prompt instead.");
 			return prompt;
 		}
 
@@ -167,21 +203,17 @@ export function ApplyCodexInjection(prompt)
 	{
 		if (!prompt.includes(sentinel))
 		{
-			if (injectedText !== "")
-				NotifyMissingSentinel();
+			// No sentinel: the primed extension prompt did the injecting
+			ClearCodexInjection(stContext);
 			return prompt;
 		}
 
-		return prompt.replaceAll(sentinel, injectedText);
+		const result = prompt.replaceAll(sentinel, injectedText);
+		ClearCodexInjection(stContext);
+		return result;
 	}
 
 	return prompt;
-}
-
-function NotifyMissingSentinel()
-{
-	console.warn("[ILS] Codex injection skipped: the sentinel was not found in the prompt. Add a prompt box in your Chat Completion Preset with the sentinel as its content, make sure it is enabled in the prompt order, and check it is not being dropped by the token budget.");
-	ShowWarning("Codex injection skipped: the sentinel was not found in the prompt.\nCreate a prompt box in your Chat Completion Preset with the sentinel as its content (see the Codex settings).");
 }
 
 // =========================

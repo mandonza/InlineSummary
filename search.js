@@ -181,6 +181,11 @@ function HandleInterceptedSend(e)
 		return;
 	}
 
+	// A generation is already streaming: ST handles queued sends natively,
+	// never intercept mid-generation
+	if ($("#mes_stop").css("display") !== "none")
+		return;
+
 	if (IsOperationLockEngaged())
 		return;
 

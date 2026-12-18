@@ -93,6 +93,7 @@ import
 	InjectCodexPanel,
 	RebuildCodexPanel,
 	ApplyCodexInjection,
+	PrimeCodexInjection,
 } from './codex.js'
 
 // =========================
@@ -1948,10 +1949,15 @@ function OnMainApiChanged(data)
 }
 
 // Passive tracker: background (quiet) generations must never receive the
-// Codex injection, it is pointless pollution for them.
-function OnGenerationStartedQuietTracker(type, options)
+// Codex injection, it is pointless pollution for them. Real generations get
+// the Codex primed into an extension prompt as the guaranteed injection.
+function OnGenerationStartedQuietTracker(type, options, dryRun)
 {
-	GetILSInstance().quietGeneration = (type === "quiet") || !!(options?.quiet_prompt);
+	const ilsInstance = GetILSInstance();
+	ilsInstance.quietGeneration = (type === "quiet") || !!(options?.quiet_prompt);
+
+	if (!ilsInstance.quietGeneration && !dryRun)
+		PrimeCodexInjection();
 }
 
 // Codex sentinel injection into the final assembled prompts
