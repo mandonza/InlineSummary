@@ -1947,16 +1947,29 @@ function OnMainApiChanged(data)
 	UpdateSettingsUI();
 }
 
+// Passive tracker: background (quiet) generations must never receive the
+// Codex injection, it is pointless pollution for them.
+function OnGenerationStartedQuietTracker(type, options)
+{
+	GetILSInstance().quietGeneration = (type === "quiet") || !!(options?.quiet_prompt);
+}
+
 // Codex sentinel injection into the final assembled prompts
 async function OnChatCompletionPromptReady(eventData)
 {
+	// Token inspections and background generations never get the Codex
+	if (eventData.dryRun || GetILSInstance().quietGeneration)
+		return;
+
 	ApplyCodexInjection(eventData.chat);
 }
 
 async function OnGenerateAfterCombinePrompts(eventData)
 {
-	if (typeof eventData.prompt === "string")
-		ApplyCodexInjection(eventData.prompt);
+	if (typeof eventData.prompt !== "string" || eventData.dryRun || GetILSInstance().quietGeneration)
+		return;
+
+	ApplyCodexInjection(eventData.prompt);
 }
 
 async function OnMessageEdited(data)
@@ -2285,6 +2298,7 @@ jQuery(async () =>
 		{ type: stContext.eventTypes.MORE_MESSAGES_LOADED, handler: OnMoreMsgLoaded },
 		{ type: stContext.eventTypes.MAIN_API_CHANGED, handler: OnMainApiChanged },
 		{ type: stContext.eventTypes.MESSAGE_EDITED, handler: OnMessageEdited },
+		{ type: stContext.eventTypes.GENERATION_STARTED, handler: OnGenerationStartedQuietTracker },
 		{ type: stContext.eventTypes.CHAT_COMPLETION_PROMPT_READY, handler: OnChatCompletionPromptReady },
 		{ type: stContext.eventTypes.GENERATE_AFTER_COMBINE_PROMPTS, handler: OnGenerateAfterCombinePrompts },
 	];
