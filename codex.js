@@ -316,14 +316,14 @@ export function RebuildCodexPanel()
 
 		// Visibility buttons: short / detailed, mutually exclusive
 		const shortBtn = document.createElement("div");
-		shortBtn.className = "codex_panel_btn interactable fa-solid fa-compress";
+		shortBtn.className = "codex_panel_btn interactable fa-solid fa-file";
 		shortBtn.title = "Inject the short description";
 		shortBtn.tabIndex = 0;
 		if (entry.mode === "short")
 			shortBtn.classList.add("codex_btn_active");
 
 		const detailedBtn = document.createElement("div");
-		detailedBtn.className = "codex_panel_btn interactable fa-solid fa-expand";
+		detailedBtn.className = "codex_panel_btn interactable fa-solid fa-copy";
 		detailedBtn.title = "Inject the detailed description";
 		detailedBtn.tabIndex = 0;
 		if (entry.mode === "detailed")
