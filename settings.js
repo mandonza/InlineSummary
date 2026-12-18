@@ -18,6 +18,7 @@ const kDefaultSettings = Object.freeze({
 	autoSearchStalenessDepth: 5,
 	postHistoryInstructions: "",
 	postHistoryRole: "user",
+	codexSentinel: "[ILS_CODEX]",
 	historicalContexDepth: -1,
 	historicalContextStartMarker: "<Historical_Context>",
 	historicalContextEndMarker: "</Historical_Context>",
@@ -311,6 +312,9 @@ export async function OnSettingChanged(event)
 		case "ils_setting_phi_role":
 			gSettings.postHistoryRole = val;
 			break;
+		case "ils_setting_codex_sentinel":
+			gSettings.codexSentinel = val;
+			break;
 		case "ils_setting_use_different_profile":
 			gSettings.useDifferentProfile = event.target.checked;
 			break;
@@ -539,6 +543,7 @@ export async function UpdateSettingsUI()
 	$("#ils_setting_auto_search_staleness_depth").val(gSettings.autoSearchStalenessDepth);
 	$("#ils_setting_phi").val(gSettings.postHistoryInstructions);
 	$("#ils_setting_phi_role").val(gSettings.postHistoryRole);
+	$("#ils_setting_codex_sentinel").val(gSettings.codexSentinel);
 	$("#ils_setting_token_limit").val(gSettings.tokenLimit);
 	$("#ils_setting_smr_name_custom_val").val(gSettings.summaryName);
 	$("#ils_setting_auto_scroll").prop("checked", gSettings.autoScroll);
@@ -792,6 +797,7 @@ export function SetupOnSettingChangeEvents()
 	$("#ils_setting_auto_search_staleness_depth").on("input", OnSettingChanged);
 	$("#ils_setting_phi").on("input", Debounce(OnSettingChanged, 500));
 	$("#ils_setting_phi_role").on("change", OnSettingChanged);
+	$("#ils_setting_codex_sentinel").on("input", Debounce(OnSettingChanged, 500));
 	$("#ils_setting_smr_name_custom_val").on("input", Debounce(OnSettingChanged, 500));
 	$("#ils_setting_token_limit").on("input", OnSettingChanged);
 	$("#ils_setting_use_different_profile").on("change", OnSettingChanged);

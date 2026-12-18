@@ -88,6 +88,13 @@ import
 	SetupAutoSearchInterception,
 } from './search.js'
 
+import
+{
+	InjectCodexPanel,
+	RebuildCodexPanel,
+	ApplyCodexInjection,
+} from './codex.js'
+
 // =========================
 // Helpers
 // =========================
@@ -1926,6 +1933,7 @@ async function OnChatChanged(data)
 	}
 
 	RebuildScenePanel();
+	RebuildCodexPanel();
 }
 
 function OnMoreMsgLoaded(data)
@@ -1937,6 +1945,18 @@ function OnMoreMsgLoaded(data)
 function OnMainApiChanged(data)
 {
 	UpdateSettingsUI();
+}
+
+// Codex sentinel injection into the final assembled prompts
+async function OnChatCompletionPromptReady(eventData)
+{
+	ApplyCodexInjection(eventData.chat);
+}
+
+async function OnGenerateAfterCombinePrompts(eventData)
+{
+	if (typeof eventData.prompt === "string")
+		ApplyCodexInjection(eventData.prompt);
 }
 
 async function OnMessageEdited(data)
@@ -2254,8 +2274,9 @@ jQuery(async () =>
 		console.error("[ILS] Failed to setup Observer.")
 	}
 
-	// Scene Index Panel
+	// Scene Index Panel + Codex Panel
 	InjectScenePanel();
+	InjectCodexPanel();
 	ilsInstance.debouncedPanelRebuild = Debounce(RebuildScenePanel, 250);
 
 	// Other Events
@@ -2264,6 +2285,8 @@ jQuery(async () =>
 		{ type: stContext.eventTypes.MORE_MESSAGES_LOADED, handler: OnMoreMsgLoaded },
 		{ type: stContext.eventTypes.MAIN_API_CHANGED, handler: OnMainApiChanged },
 		{ type: stContext.eventTypes.MESSAGE_EDITED, handler: OnMessageEdited },
+		{ type: stContext.eventTypes.CHAT_COMPLETION_PROMPT_READY, handler: OnChatCompletionPromptReady },
+		{ type: stContext.eventTypes.GENERATE_AFTER_COMBINE_PROMPTS, handler: OnGenerateAfterCombinePrompts },
 	];
 
 	// Pre-send auto scene search interception (never nests into Generate)

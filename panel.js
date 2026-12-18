@@ -22,6 +22,11 @@ import
 
 import
 {
+	SyncDrawersFromScene,
+} from './codex.js';
+
+import
+{
 	GetAutoSearchMode,
 	SetAutoSearchMode,
 } from './settings.js';
@@ -85,6 +90,10 @@ export function InjectScenePanel()
 
 	// ST's auto-binding only covers drawers present at load, bind manually.
 	$('#ils-drawer .drawer-toggle').on('click', doNavbarIconClick);
+	$('#ils-drawer .drawer-toggle').on('click', function()
+	{
+		SyncDrawersFromScene();
+	});
 	$('#ils-drawer .drawer-toggle').on('click', function()
 	{
 		// Rebuild after the open/close toggle settles, if the panel is now open and dirty.

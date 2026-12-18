@@ -500,3 +500,113 @@ So instead python scirpt generates equivalent style that can be used instead, th
 	text-align: center;
 	opacity: 0.7;
 }
+
+/* ===========================
+   Codex Panel
+   =========================== */
+
+#codex-panel {
+	padding: 10px;
+}
+
+#codex_panel_count {
+	font-size: 0.8rem;
+	opacity: 0.7;
+	white-space: nowrap;
+}
+
+#codex_panel_scroll {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	height: auto;
+	flex: 1;
+	min-height: 0;
+	overflow-y: auto;
+}
+
+.codex_panel_row {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	padding: 4px 6px;
+	border: 1px solid var(--SmartThemeBorderColor);
+	border-radius: 5px;
+	background-color: var(--black30a);
+	cursor: pointer;
+}
+
+.codex_panel_row:hover {
+	opacity: 0.9;
+}
+
+.codex_panel_label {
+	font-size: 0.85rem;
+	font-weight: 600;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.codex_panel_abstract {
+	font-size: 0.75rem;
+	opacity: 0.8;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.codex_panel_buttons {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	margin-top: 2px;
+}
+
+.codex_panel_btn {
+	padding: 0 4px;
+	opacity: 0.5;
+	cursor: pointer;
+}
+
+.codex_panel_btn:hover {
+	opacity: 1;
+}
+
+.codex_panel_btn.codex_btn_active {
+	opacity: 1;
+	color: var(--SmartThemeEmColor);
+}
+
+.codex_panel_bottom {
+	display: flex;
+	flex-wrap: nowrap;
+	align-items: stretch;
+	gap: 4px;
+	margin-top: 6px;
+	flex: 0 0 auto;
+	width: 100%;
+}
+
+.codex_panel_bottom .menu_button {
+	display: inline-flex;
+	justify-content: center;
+	align-items: center;
+	gap: 4px;
+	padding: 6px 8px;
+	width: auto;
+	white-space: nowrap;
+	flex: 0 0 auto;
+}
+
+#codex_add_btn {
+	flex: 1 1 auto;
+	min-width: 0;
+}
+
+.codex_editor_form {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	text-align: left;
+}

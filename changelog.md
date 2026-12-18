@@ -1,5 +1,9 @@
 # Full Changelog
 
+#### v1.6.0
+Added the **Codex**: a simplified lore book stored per-chat in the chat file, managed from a new right-side panel that opens and closes together with the Scene Index panel (each with its own pin). Entries have a title, short and detailed descriptions, keywords, and an abstract; per-entry visibility buttons choose whether the short version, the detailed version, or nothing is injected into prompts.<br>
+Codex entries are injected into the final prompt by a sentinel: create a prompt box in your Chat Completion Preset with the sentinel (default `[ILS_CODEX]`, configurable in settings) as its content and drag it wherever the Codex should be injected; if the sentinel box is missing, the Codex is not injected and you are notified. Works with both Chat Completion and Text Completion APIs.
+
 #### v1.5.0
 Added per-scene-field regeneration: the Header, Abstract and Keywords boxes now have a robot button that regenerates only that field from the scene's own summary body, using its custom prompt setting and the active connection.<br>
 Added a Migrate button on legacy scenes (visible only while a scene lacks the structured fields): it generates the missing Header, Abstract and Keywords from the existing summary body in a single call, keeping the body untouched.
