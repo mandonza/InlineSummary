@@ -13,6 +13,11 @@ import
 	ShowWarning,
 } from './common.js';
 
+import
+{
+	RunCodexEntrySearch,
+} from './search.js';
+
 import { promptManager } from '../../../openai.js';
 
 // =========================
@@ -191,6 +196,32 @@ export function WriteCodexPromptContent()
 		pmEntry.content = GetCodexInjectionText(stContext);
 }
 
+// Applies an AI search selection: selected entries get the chosen mode,
+// unselected entries are set to none. Reasons are memory-only and shown in
+// the entry tooltips; cleared by manual visibility toggles.
+export function ApplyCodexSearchSelection(stContext, selections)
+{
+	const ilsInstance = GetILSInstance();
+	ilsInstance.codexReasons = {};
+
+	const codex = GetCodexData(stContext);
+	for (const entry of codex.entries)
+	{
+		const selection = Object.prototype.hasOwnProperty.call(selections, entry.uid) ? selections[entry.uid] : null;
+		if (selection)
+		{
+			entry.mode = selection.mode;
+			ilsInstance.codexReasons[entry.uid] = selection.reason;
+		}
+		else
+		{
+			entry.mode = "none";
+		}
+	}
+
+	SaveCodex(stContext);
+}
+
 // =========================
 // Codex Drawer
 // =========================
@@ -246,8 +277,14 @@ export function InjectCodexPanel()
 	});
 
 	$('#codex_add_btn').on('click', () => OpenCodexEntryEditor(null));
-	$('#codex_search_btn').on('click', () => ShowWarning("The Codex AI search is not implemented yet."));
-	$('#codex_auto_btn').on('click', () => ShowWarning("The Codex AI search is not implemented yet."));
+	$('#codex_search_btn').on('click', () =>
+	{
+		RunCodexEntrySearch(false);
+	});
+	$('#codex_auto_btn').on('click', () =>
+	{
+		ShowWarning("The Codex search runs automatically together with the scene search (configure it with the Auto button in the Scene Index panel).");
+	});
 
 	gCodexInjected = true;
 	RebuildCodexPanel();
@@ -338,6 +375,11 @@ export function RebuildCodexPanel()
 		{
 			if (IsOperationLockEngaged())
 				return;
+
+			// A manual visibility toggle invalidates the AI search's reason
+			if (ilsInstance.codexReasons)
+				delete ilsInstance.codexReasons[entry.uid];
+
 			SetCodexEntryMode(stContext, entry.uid, entry.mode === mode ? "none" : mode);
 			const updated = GetCodexEntry(stContext, entry.uid);
 			shortBtn.classList.toggle("codex_btn_active", updated.mode === "short");
@@ -366,8 +408,13 @@ export function RebuildCodexPanel()
 		buttonRow.appendChild(detailedBtn);
 		buttonRow.appendChild(deleteBtn);
 
-		// Tooltip shows the short description
-		row.title = entry.short || "";
+		// Tooltip shows the short description, plus the AI search's reason
+		// for this entry when one exists
+		let tooltip = entry.short || "";
+		if (ilsInstance.codexReasons && Object.prototype.hasOwnProperty.call(ilsInstance.codexReasons, entry.uid))
+			tooltip += (tooltip ? "\n\n" : "") + "Reason: " + (ilsInstance.codexReasons[entry.uid] || "(none given)");
+
+		row.title = tooltip;
 
 		// Click anywhere else on the row opens the editor
 		row.addEventListener("click", (e) =>

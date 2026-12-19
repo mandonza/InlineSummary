@@ -24,6 +24,12 @@ import
 
 import
 {
+	GetCodexEntries,
+	ApplyCodexSearchSelection,
+} from './codex.js';
+
+import
+{
 	HasOriginalMessages,
 	SwapToSummaryProfile,
 	SwapBackFromSummaryProfile,
@@ -32,9 +38,11 @@ import
 import
 {
 	MakeSearchPrompt,
+	MakeCodexSearchPrompt,
 	StartGenerate,
 	FinishGenerate,
 	ParseSearchResponse,
+	ParseCodexSearchResponse,
 } from './generate.js';
 
 import
@@ -215,7 +223,9 @@ export async function RunAutoSceneSearchGate()
 		return;
 	}
 
+	// The gate triggers both searches, sequentially, same profile
 	await RunSceneSearch(true);
+	await RunCodexEntrySearch(true);
 }
 
 // =========================
@@ -250,6 +260,40 @@ async function GenerateSearchResponseViaService(stContext, ilsSettings, promptMs
 	return String(result?.content ?? "");
 }
 
+// Collects the most recent messages as search context, walking from the
+// bottom of the chat (depth 0) up to the depth limit. The first summarized
+// scene message reached ends the walk: it is included (header + body) and
+// nothing above it, so older scenes never leak into the context. If the
+// limit is reached on normal messages alone, no scene is sent.
+function CollectSearchContext(stContext, depth)
+{
+	const contextMessages = [];
+	let normalCount = 0;
+	for (let i = stContext.chat.length - 1; i >= 0; --i)
+	{
+		const msg = stContext.chat[i];
+		if (msg.is_system || !msg.mes || msg.mes.trim() === "")
+			continue;
+
+		if (HasOriginalMessages(msg))
+		{
+			// Scene reached: include only this scene and stop
+			const { header, body } = SplitSceneMes(msg.mes);
+			const text = (header !== "" ? header + "\n" : "") + body;
+			contextMessages.unshift({ content: text.trim(), role: msg.is_user ? "user" : "assistant" });
+			break;
+		}
+
+		contextMessages.unshift({ content: msg.mes.trim(), role: msg.is_user ? "user" : "assistant" });
+		++normalCount;
+
+		if (normalCount >= depth)
+			break;
+	}
+
+	return contextMessages;
+}
+
 // Selects which scenes are relevant to the current moment of the story and
 // makes exactly those visible (all other scenes hidden, normal messages untouched).
 export async function RunSceneSearch(isAuto = false)
@@ -282,35 +326,9 @@ export async function RunSceneSearch(isAuto = false)
 		return false;
 	}
 
-	// Collect the most recent messages as context, walking from the bottom of
-	// the chat (depth 0) up to the depth limit. The first summarized scene
-	// message reached ends the walk: it is included (header + body) and
-	// nothing above it, so older scenes never leak into the context. If the
-	// limit is reached on normal messages alone, no scene is sent.
+	// Collect the most recent messages as search context
 	const depth = Math.max(0, Number(ilsSettings.searchMsgDepth) || 0);
-	const contextMessages = [];
-	let normalCount = 0;
-	for (let i = stContext.chat.length - 1; i >= 0; --i)
-	{
-		const msg = stContext.chat[i];
-		if (msg.is_system || !msg.mes || msg.mes.trim() === "")
-			continue;
-
-		if (HasOriginalMessages(msg))
-		{
-			// Scene reached: include only this scene and stop
-			const { header, body } = SplitSceneMes(msg.mes);
-			const text = (header !== "" ? header + "\n" : "") + body;
-			contextMessages.unshift({ content: text.trim(), role: msg.is_user ? "user" : "assistant" });
-			break;
-		}
-
-		contextMessages.unshift({ content: msg.mes.trim(), role: msg.is_user ? "user" : "assistant" });
-		++normalCount;
-
-		if (normalCount >= depth)
-			break;
-	}
+	const contextMessages = CollectSearchContext(stContext, depth);
 
 	ilsInstance.operationLock = true;
 	stContext.deactivateSendButtons();
@@ -421,4 +439,158 @@ export async function RunSceneSearch(isAuto = false)
 	}
 
 	return success;
+}
+
+// =========================
+// Codex AI Search
+// =========================
+
+// Selects which Codex entries are relevant to the current moment of the
+// story and for each one whether the short or detailed description fits.
+// Selected entries get their mode set; unselected entries are set to none.
+export async function RunCodexEntrySearch(isAuto = false)
+{
+	const ilsInstance = GetILSInstance();
+	if (IsOperationLockEngaged())
+		return false;
+
+	const stContext = SillyTavern.getContext();
+	const ilsSettings = GetCurrentSettings();
+
+	// Candidates: entries with a non-empty abstract. Entries without one are
+	// skipped - they cannot be judged intelligently.
+	const entries = GetCodexEntries(stContext)
+		.filter(entry => (entry.abstract ?? "").trim() !== "")
+		.map(entry => ({ uid: entry.uid, abstract: entry.abstract.trim() }));
+
+	if (entries.length === 0)
+	{
+		if (!isAuto)
+			ShowWarning("No Codex entries with abstracts to search.");
+		return false;
+	}
+
+	// Same context walk as the scene search
+	const depth = Math.max(0, Number(ilsSettings.searchMsgDepth) || 0);
+	const contextMessages = CollectSearchContext(stContext, depth);
+
+	ilsInstance.operationLock = true;
+	stContext.deactivateSendButtons();
+
+	const sendTextarea = $("#send_textarea");
+	sendTextarea.prop("readonly", true);
+
+	let success = false;
+
+	try
+	{
+		const profileShim = {
+			useDifferentProfile: ilsSettings.searchProfileName !== "<None>" && ilsInstance.connProfEnabled,
+			profileName: ilsSettings.searchProfileName,
+			useDifferentApiPreset: false,
+			apiPresets: {},
+		};
+
+		// Prefer a side-profile request: performs the generation with the
+		// configured profile without ever changing SillyTavern's active connection.
+		const useService = (ilsSettings.searchProfileName !== "<None>")
+			&& ilsInstance.connProfEnabled
+			&& !!stContext.ConnectionManagerRequestService;
+
+		let profileSwap = null;
+		if (!useService)
+		{
+			profileSwap = await SwapToSummaryProfile(stContext, ilsInstance, profileShim);
+			if (!profileSwap.success)
+				throw null; // Error already shown by the swap helper
+		}
+
+		try
+		{
+			const promptMsg = MakeCodexSearchPrompt(entries, contextMessages, ilsSettings);
+			let responseText = "";
+			let isOk = true;
+
+			if (useService)
+			{
+				const profiles = stContext.extensionSettings?.connectionManager?.profiles ?? [];
+				const profile = profiles.find(p => p.name === ilsSettings.searchProfileName);
+				if (!profile)
+					throw new Error(`Connection profile '${ilsSettings.searchProfileName}' not found.`);
+
+				const maxTokens = (ilsSettings.tokenLimit > 0) ? ilsSettings.tokenLimit : 1024;
+				const isTextGen = (stContext.mainApi ?? "").toLowerCase() !== "openai";
+				const prompt = isTextGen
+					? promptMsg.map(msg => msg.content).join("\n")
+					: promptMsg;
+
+				const result = await stContext.ConnectionManagerRequestService.sendRequest(profile.id, prompt, maxTokens);
+				responseText = String(result?.content ?? "");
+			}
+			else
+			{
+				const genStart = await StartGenerate(stContext, promptMsg, 0);
+				const genResponse = await FinishGenerate(stContext, genStart);
+				responseText = genResponse.mainMsg;
+				isOk = genResponse.isOk;
+			}
+
+			if (!isOk)
+				throw new Error("Failed to get a response from the LLM.");
+
+			// Parse and validate: only uids that were in the candidate list are applied
+			const parsed = ParseCodexSearchResponse(responseText);
+			const selections = {};
+			for (const item of parsed)
+			{
+				if (entries.some(entry => entry.uid === item.uid))
+				{
+					const entry = GetCodexEntries(stContext).find(e => e.uid === item.uid);
+					selections[item.uid] = {
+						mode: item.mode,
+						reason: item.reason,
+						// An empty description for the chosen mode contributes nothing,
+						// fall back to the other one
+						...(contentForMode(entry, item.mode).trim() === "" ? { mode: item.mode === "short" ? "detailed" : "short" } : {}),
+					};
+				}
+			}
+
+			ApplyCodexSearchSelection(stContext, selections);
+			UpdateSearchBaselines(stContext, ilsInstance);
+
+			const selectedCount = Object.keys(selections).length;
+			if (selectedCount === 0)
+				ShowWarning("The Codex search selected no relevant entries. All entries have been set to 'none'.");
+			else
+				toastr.success(`[ILS] Codex search complete: ${selectedCount} of ${entries.length} entries are now injected.`);
+
+			success = true;
+		}
+		finally
+		{
+			if (profileSwap)
+				await SwapBackFromSummaryProfile(stContext, profileSwap, profileShim);
+		}
+	}
+	catch (e)
+	{
+		if (e)
+			ShowError("Codex AI search failed.", e);
+	}
+	finally
+	{
+		sendTextarea.prop("readonly", false);
+		stContext.activateSendButtons();
+		ilsInstance.operationLock = false;
+	}
+
+	return success;
+}
+
+function contentForMode(entry, mode)
+{
+	if (!entry)
+		return "";
+	return ((mode === "short") ? entry.short : entry.detailed) ?? "";
 }

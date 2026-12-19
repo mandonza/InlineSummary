@@ -13,6 +13,8 @@ const kDefaultSettings = Object.freeze({
 	searchPrompt: "Undefined",
 	searchProfileName: "<None>",
 	searchMsgDepth: 20,
+	codexSearchPrompt: "Undefined",
+	codexModePrompt: "Undefined",
 	autoSearchMode: "off",
 	autoSearchMessageDepth: 5,
 	autoSearchStalenessDepth: 5,
@@ -170,6 +172,14 @@ export async function LoadSettings(stContext, index)
 				activeSettings.searchPrompt = defaultsJson.defaultSearchPrompt;
 				break;
 
+			case "codexSearchPrompt":
+				activeSettings.codexSearchPrompt = defaultsJson.defaultCodexSearchPrompt;
+				break;
+
+			case "codexModePrompt":
+				activeSettings.codexModePrompt = defaultsJson.defaultCodexModePrompt;
+				break;
+
 			default:
 				activeSettings[settingKey] = kDefaultSettings[settingKey];
 				break;
@@ -283,6 +293,12 @@ export async function OnSettingChanged(event)
 			break;
 		case "ils_setting_search_prompt":
 			gSettings.searchPrompt = val;
+			break;
+		case "ils_setting_codex_search_prompt":
+			gSettings.codexSearchPrompt = val;
+			break;
+		case "ils_setting_codex_mode_prompt":
+			gSettings.codexModePrompt = val;
 			break;
 		case "ils_setting_search_profile":
 			gSettings.searchProfileName = val;
@@ -534,6 +550,8 @@ export async function UpdateSettingsUI()
 	$("#ils_setting_prompt_abstract").val(gSettings.abstractPrompt);
 	$("#ils_setting_prompt_keywords").val(gSettings.keywordsPrompt);
 	$("#ils_setting_search_prompt").val(gSettings.searchPrompt);
+	$("#ils_setting_codex_search_prompt").val(gSettings.codexSearchPrompt);
+	$("#ils_setting_codex_mode_prompt").val(gSettings.codexModePrompt);
 	$("#ils_setting_search_msg_depth").val(gSettings.searchMsgDepth);
 	$("#ils_setting_auto_search_msg_depth").val(gSettings.autoSearchMessageDepth);
 	$("#ils_setting_auto_search_staleness_depth").val(gSettings.autoSearchStalenessDepth);
@@ -786,6 +804,8 @@ export function SetupOnSettingChangeEvents()
 	$("#ils_setting_prompt_abstract").on("input", Debounce(OnSettingChanged, 500));
 	$("#ils_setting_prompt_keywords").on("input", Debounce(OnSettingChanged, 500));
 	$("#ils_setting_search_prompt").on("input", Debounce(OnSettingChanged, 500));
+	$("#ils_setting_codex_search_prompt").on("input", Debounce(OnSettingChanged, 500));
+	$("#ils_setting_codex_mode_prompt").on("input", Debounce(OnSettingChanged, 500));
 	$("#ils_setting_search_profile").on("input", OnSettingChanged);
 	$("#ils_setting_search_msg_depth").on("input", OnSettingChanged);
 	$("#ils_setting_auto_search_msg_depth").on("input", OnSettingChanged);

@@ -28,6 +28,11 @@ import
 
 import
 {
+	RunCodexEntrySearch,
+} from './search.js';
+
+import
+{
 	GetAutoSearchMode,
 	SetAutoSearchMode,
 } from './settings.js';

@@ -338,6 +338,149 @@ export function MakeSearchPrompt(scenes, contextMessages, ilsSettings)
 	}], ilsSettings);
 }
 
+// =========================
+// Codex AI Search
+// =========================
+
+// App-locked response structure instruction for the codex search.
+export function BuildCodexSearchStructureInstruction()
+{
+	return [
+		"Respond with a single JSON array and nothing else. No markdown, no code fences, no commentary.",
+		'Format: [{"uid": <entry number>, "mode": "short"|"detailed", "reason": "<very short reason>"}]',
+		"",
+		"Each selected entry must use the exact uid from the candidate list. Do not invent uids.",
+		'"mode" must be either "short" or "detailed", following the mode guidance above.',
+		'Each "reason" must be a single short sentence, maximum 75 characters.',
+		"If no entries are relevant to the current moment of the story, respond with an empty array: []",
+	].join("\n");
+}
+
+// Composes the codex search prompt. `entries` is [{ uid, abstract }],
+// `contextMessages` is [{ content, role }] of the most recent chat messages.
+export function MakeCodexSearchPrompt(entries, contextMessages, ilsSettings)
+{
+	const parts = [];
+
+	parts.push("You will be given a list of Codex entries of a roleplay or story, each identified by its entry number and a short abstract, followed by the most recent messages of the chat.");
+	parts.push("Your task is to decide which entries are relevant to the current moment of the story, and for each relevant entry whether its short or detailed description fits best.");
+
+	const criteria = (typeof ilsSettings?.codexSearchPrompt === "string") ? ilsSettings.codexSearchPrompt.trim() : "";
+	if (criteria !== "")
+		parts.push("Additional selection criteria:\n" + criteria);
+
+	const modeGuidance = (typeof ilsSettings?.codexModePrompt === "string") ? ilsSettings.codexModePrompt.trim() : "";
+	if (modeGuidance !== "")
+		parts.push("Entry mode guidance:\n" + modeGuidance);
+
+	// Candidate list
+	let entryList = "";
+	for (const entry of entries)
+		entryList += `Entry #${entry.uid}: ${entry.abstract}\n`;
+
+	parts.push("<Candidate_Entries>\n" + entryList.trim() + "\n</Candidate_Entries>");
+
+	// Recent chat context
+	let contextText = "";
+	for (const msg of contextMessages)
+		contextText += msg.content + "\n";
+
+	parts.push("<Recent_Messages>\n" + contextText.trim() + "\n</Recent_Messages>");
+
+	// App-locked structure instruction
+	parts.push(BuildCodexSearchStructureInstruction());
+
+	return AppendPostHistoryInstructions([{
+		content: parts.join("\n\n"),
+		role: "user",
+	}], ilsSettings);
+}
+
+// Tolerant parser for the codex search response. Returns [{ uid, mode, reason }];
+// unknown uids are dropped by the caller. Total failure returns [].
+export function ParseCodexSearchResponse(rawText)
+{
+	let candidate = String(rawText ?? "").trim();
+
+	// Strip a wrapping code fence if present
+	const fenceMatch = candidate.match(/^```[a-zA-Z0-9_-]*\s*\n([\s\S]*?)\n?\s*```$/);
+	if (fenceMatch)
+		candidate = fenceMatch[1].trim();
+
+	const parseEntries = (data) =>
+	{
+		if (!Array.isArray(data))
+			return null;
+
+		// Case-insensitive key lookup, LLMs often return "Uid"/"Mode"/"Reason"
+		const getField = (obj, key) =>
+		{
+			for (const k of Object.keys(obj))
+			{
+				if (k.toLowerCase() === key)
+					return obj[k];
+			}
+			return undefined;
+		};
+
+		const entries = [];
+		for (const item of data)
+		{
+			if (!item || typeof item !== "object")
+				continue;
+
+			const uid = Number(getField(item, "uid"));
+			if (!Number.isInteger(uid))
+				continue;
+
+			const rawMode = String(getField(item, "mode") ?? "").trim().toLowerCase();
+			const mode = (rawMode === "detailed") ? "detailed" : "short";
+
+			const rawReason = getField(item, "reason");
+			const reason = (typeof rawReason === "string") ? rawReason.trim() : "";
+			entries.push({ uid, mode, reason });
+		}
+		return entries;
+	};
+
+	// Direct JSON parse
+	try
+	{
+		const entries = parseEntries(JSON.parse(candidate));
+		if (entries)
+			return entries;
+	}
+	catch { /* fall through */ }
+
+	// Slice first '[' ... last ']'
+	const start = candidate.indexOf("[");
+	const end = candidate.lastIndexOf("]");
+	if (start !== -1 && end > start)
+	{
+		try
+		{
+			const entries = parseEntries(JSON.parse(candidate.slice(start, end + 1)));
+			if (entries)
+				return entries;
+		}
+		catch { /* fall through */ }
+	}
+
+	// Lenient per-entry regex fallback (case-insensitive keys)
+	const entries = [];
+	const entryRegex = /\{\s*"[Uu]id"\s*:\s*(-?\d+)\s*,\s*"[Mm]ode"\s*:\s*"((?:\\.|[^"\\])*)"\s*,\s*"[Rr]eason"\s*:\s*"((?:\\.|[^"\\])*)"\s*\}/gi;
+	let match;
+	while ((match = entryRegex.exec(candidate)) !== null)
+	{
+		entries.push({
+			uid: parseInt(match[1], 10),
+			mode: match[2].toLowerCase() === "detailed" ? "detailed" : "short",
+			reason: match[3].replace(/\\n/g, "\n").replace(/\\"/g, '"').replace(/\\\\/g, "\\"),
+		});
+	}
+	return entries;
+}
+
 // Tolerant parser for the scene search response. Returns [{ index, reason }];
 // invalid or unknown indexes are dropped by the caller. Total failure returns [].
 export function ParseSearchResponse(rawText)

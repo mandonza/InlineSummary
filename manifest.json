@@ -5,7 +5,7 @@
 	"optional": [],
 	"js": "index.js",
 	"css": "style.css",
-	"version": "1.6.0",
+	"version": "1.6.1",
     "minimum_client_version": "1.10.0",
     "generate_interceptor": "ILS_generate_interceptor"
 }

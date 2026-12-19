@@ -1,8 +1,11 @@
 # Full Changelog
 
+#### v1.6.1
+Added the **Codex AI search**: "Find Relevant Entries" asks the LLM which entries are relevant to the current moment and whether the short or detailed description fits each one, then updates the entries' visibility accordingly. Runs with the same connection profile and context walk as the scene search, and the auto search gate now triggers both searches sequentially. Selection reasons are shown in the entry tooltips; two new settings provide the selection criteria and the short/detailed mode guidance.
+
 #### v1.6.0
 Added the **Codex**: a simplified lore book stored per-chat in the chat file, managed from a new right-side panel that opens and closes together with the Scene Index panel (each with its own pin). Entries have a title, short and detailed descriptions, keywords, and an abstract; per-entry visibility buttons choose whether the short version, the detailed version, or nothing is injected into prompts.<br>
-Codex entries are injected into the final prompt by a sentinel: create a prompt box in your Chat Completion Preset with the sentinel (default `[ILS_CODEX]`, configurable in settings) as its content and drag it wherever the Codex should be injected; if the sentinel box is missing, the Codex is not injected and you are notified. Works with both Chat Completion and Text Completion APIs.
+Codex entries are injected into the final prompt through an "ILS Codex Entries" box that the extension registers in your Chat Completion Preset's prompt list — drag it wherever the Codex should be injected. If the box is missing, it is recreated on the next generation.
 
 #### v1.5.0
 Added per-scene-field regeneration: the Header, Abstract and Keywords boxes now have a robot button that regenerates only that field from the scene's own summary body, using its custom prompt setting and the active connection.<br>

@@ -3,5 +3,7 @@
 	"defaultHeaderPrompt": "A short scene header: a concise scene title plus the in-story date/time, the locations, and the characters present.",
 	"defaultAbstractPrompt": "One succinct sentence describing the scene, maximum 25 words. Do not repeat the summary body.",
 	"defaultKeywordsPrompt": "A comma-separated list of distinctive keywords this scene can be found by later: proper names, unique objects, locations, titles, epithets. Use rare or name-like words only, never common words. Maximum 10 keywords.",
-	"defaultSearchPrompt": "Select the scenes most relevant to the current moment of the story. Prioritize scenes that are directly referenced by, or have an ongoing influence on, the recent events."
+	"defaultSearchPrompt": "Select the scenes most relevant to the current moment of the story. Prioritize scenes that are directly referenced by, or have an ongoing influence on, the recent events.",
+	"defaultCodexSearchPrompt": "Select the entries most relevant to the current moment of the story. Prioritize entries directly involved in, or clearly useful as background for, the recent events.",
+	"defaultCodexModePrompt": "Use the detailed description for entries the current scene directly involves. Use the short description for entries that are only referenced in passing or serve as background."
 }
