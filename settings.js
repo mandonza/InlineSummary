@@ -18,6 +18,7 @@ const kDefaultSettings = Object.freeze({
 	autoSearchMode: "off",
 	autoSearchMessageDepth: 5,
 	autoSearchStalenessDepth: 5,
+	codexAutoSearchMode: "off",
 	postHistoryInstructions: "",
 	postHistoryRole: "user",
 	historicalContexDepth: -1,
@@ -93,6 +94,21 @@ export async function SetAutoSearchMode(mode)
 		return;
 
 	gSettings.autoSearchMode = mode;
+	const stContext = SillyTavern.getContext();
+	stContext.saveSettingsDebounced();
+}
+
+export function GetCodexAutoSearchMode()
+{
+	return kAutoSearchModes.includes(gSettings.codexAutoSearchMode) ? gSettings.codexAutoSearchMode : "off";
+}
+
+export async function SetCodexAutoSearchMode(mode)
+{
+	if (!kAutoSearchModes.includes(mode))
+		return;
+
+	gSettings.codexAutoSearchMode = mode;
 	const stContext = SillyTavern.getContext();
 	stContext.saveSettingsDebounced();
 }

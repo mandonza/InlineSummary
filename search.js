@@ -62,6 +62,96 @@ function NormalizeMatchText(text)
 		.replace(/\s+/g, " ");
 }
 
+// Builds the normalized delta text (last two chat messages) and its stem
+// set. Returns null when there is nothing to match against.
+function GetDeltaData(stContext)
+{
+	const chat = stContext.chat;
+
+	let deltaParts = [];
+	if (chat.length > 0)
+	{
+		deltaParts = chat.slice(-2).map(msg =>
+		{
+			if (HasOriginalMessages(msg))
+			{
+				const { header, body } = SplitSceneMes(msg.mes);
+				return (header !== "" ? header + " " : "") + body;
+			}
+			return msg.mes;
+		});
+	}
+
+	const deltaText = NormalizeMatchText(deltaParts.join(" "));
+	if (deltaText === "")
+		return null;
+
+	const deltaStems = new Set();
+	for (const word of deltaText.split(" "))
+	{
+		if (word === "")
+			continue;
+		for (const stem of GetStemCandidates(word))
+			deltaStems.add(stem);
+	}
+
+	return { deltaText, deltaStems };
+}
+
+// True if the comma-separated keywords list hits the delta. Single words
+// match leniently through stemming; multi-word keywords must appear as the
+// exact phrase.
+function KeywordsHit(keywordsRaw, delta)
+{
+	for (const rawKeyword of keywordsRaw.split(","))
+	{
+		const keyword = NormalizeMatchText(rawKeyword);
+		if (keyword === "")
+			continue;
+
+		// Multi-word keywords: exact phrase match
+		if (keyword.includes(" "))
+		{
+			const boundaryRegex = new RegExp(`(^|\\s)${keyword.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}($|\\s)`);
+			if (boundaryRegex.test(delta.deltaText))
+				return true;
+			continue;
+		}
+
+		// Single-word keywords: stemmed match
+		for (const stem of GetStemCandidates(keyword))
+		{
+			if (delta.deltaStems.has(stem))
+				return true;
+		}
+	}
+	return false;
+}
+
+// True if any keyword of any not-injected Codex entry matches the newest
+// content: a possible relevant entry that is currently not selected, so the
+// AI search should run to confirm.
+function CodexKeywordMatchTriggered(stContext)
+{
+	const delta = GetDeltaData(stContext);
+	if (!delta)
+		return false;
+
+	for (const entry of GetCodexEntries(stContext))
+	{
+		// Only entries not currently injected matter: they are the ones a
+		// search could newly surface
+		if (entry.mode !== "none")
+			continue;
+
+		const keywordsRaw = (typeof entry.keywords === "string") ? entry.keywords : "";
+		if (keywordsRaw && KeywordsHit(keywordsRaw, delta))
+			return true;
+	}
+
+	return false;
+}
+
 // Lightweight English stemming: returns the set of stem candidates for a
 // word so morphological variants still match each other (dream/dreams/
 // dreamed/dreaming). A trailing doubled consonant variant covers words
@@ -96,41 +186,12 @@ function GetStemCandidates(word)
 }
 
 // True if any keyword of any hidden scene matches the newest content
-// (the pending user message text and the AI response behind it). Single
-// words match leniently through stemming; multi-word keywords must appear
-// as the exact phrase.
+// (the pending user message and the AI response behind it). Single words
+// match leniently through stemming; multi-word keywords must appear as the
+// exact phrase.
 function KeywordMatchTriggered(stContext)
 {
 	const chat = stContext.chat;
-
-	let deltaParts = [];
-	if (chat.length > 0)
-	{
-		deltaParts = chat.slice(-2).map(msg =>
-		{
-			if (HasOriginalMessages(msg))
-			{
-				const { header, body } = SplitSceneMes(msg.mes);
-				return (header !== "" ? header + " " : "") + body;
-			}
-			return msg.mes;
-		});
-	}
-
-	const deltaText = NormalizeMatchText(deltaParts.join(" "));
-	if (deltaText === "")
-		return false;
-
-	// Stem candidates for every word of the delta text
-	const deltaStems = new Set();
-	for (const word of deltaText.split(" "))
-	{
-		if (word === "")
-			continue;
-		for (const stem of GetStemCandidates(word))
-			deltaStems.add(stem);
-	}
-
 	for (const msg of chat)
 	{
 		// Only hidden scenes matter: visible ones need no trigger
@@ -139,28 +200,8 @@ function KeywordMatchTriggered(stContext)
 
 		// Scenes with empty keywords are ignored for the keyword check
 		const keywordsRaw = (typeof msg[kExtraDataKey]?.[kKeywordsKey] === "string") ? msg[kExtraDataKey][kKeywordsKey] : "";
-		for (const rawKeyword of keywordsRaw.split(","))
-		{
-			const keyword = NormalizeMatchText(rawKeyword);
-			if (keyword === "")
-				continue;
-
-			// Multi-word keywords: exact phrase match
-			if (keyword.includes(" "))
-			{
-				const boundaryRegex = new RegExp(`(^|\\s)${keyword.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}($|\\s)`);
-				if (boundaryRegex.test(deltaText))
-					return true;
-				continue;
-			}
-
-			// Single-word keywords: stemmed match
-			for (const stem of GetStemCandidates(keyword))
-			{
-				if (deltaStems.has(stem))
-					return true;
-			}
-		}
+		if (keywordsRaw && KeywordsHit(keywordsRaw, GetDeltaData(stContext)))
+			return true;
 	}
 
 	return false;
@@ -223,8 +264,62 @@ export async function RunAutoSceneSearchGate()
 		return;
 	}
 
-	// The gate triggers both searches, sequentially, same profile
 	await RunSceneSearch(true);
+}
+
+// =========================
+// Codex Auto Search Gate
+// =========================
+// Independent from the scene gate: its own mode, baselines and counters, so
+// auto searches can run for scenes and entries separately.
+
+// Evaluates the auto search gate for Codex entries. Called from the
+// generation interceptor.
+export async function RunAutoCodexSearchGate()
+{
+	const mode = GetCodexAutoSearchMode();
+	if (mode === "off")
+		return;
+
+	if (IsOperationLockEngaged())
+		return;
+
+	const stContext = SillyTavern.getContext();
+	const ilsInstance = GetILSInstance();
+	const ilsSettings = GetCurrentSettings();
+
+	// Ensure baselines exist
+	ilsInstance.codexAutoSearchLastMsgCount ??= stContext.chat.length;
+	ilsInstance.codexAutoSearchSends ??= 0;
+
+	const messagesSinceSearch = Math.max(0, stContext.chat.length - Number(ilsInstance.codexAutoSearchLastMsgCount));
+
+	let shouldSearch = false;
+	switch (mode)
+	{
+		case "everyTurn":
+			shouldSearch = true;
+			break;
+		case "afterMessages":
+			shouldSearch = messagesSinceSearch >= Math.max(1, Number(ilsSettings.autoSearchMessageDepth) || 5);
+			break;
+		case "keywords":
+			shouldSearch = CodexKeywordMatchTriggered(stContext);
+			break;
+	}
+
+	// Staleness fallback: force a search after too many sends without one
+	const staleness = Math.max(0, Number(ilsSettings.autoSearchStalenessDepth) || 0);
+	if (!shouldSearch && staleness > 0 && ilsInstance.codexAutoSearchSends >= staleness)
+		shouldSearch = true;
+
+	if (!shouldSearch)
+	{
+		// Count this send for the staleness fallback
+		ilsInstance.codexAutoSearchSends = (Number(ilsInstance.codexAutoSearchSends) || 0) + 1;
+		return;
+	}
+
 	await RunCodexEntrySearch(true);
 }
 
@@ -236,6 +331,12 @@ function UpdateSearchBaselines(stContext, ilsInstance)
 {
 	ilsInstance.autoSearchLastMsgCount = stContext.chat.length;
 	ilsInstance.autoSearchSends = 0;
+}
+
+function UpdateCodexSearchBaselines(stContext, ilsInstance)
+{
+	ilsInstance.codexAutoSearchLastMsgCount = stContext.chat.length;
+	ilsInstance.codexAutoSearchSends = 0;
 }
 
 // Performs the search generation via the connection-manager's side-profile
@@ -557,7 +658,7 @@ export async function RunCodexEntrySearch(isAuto = false)
 			}
 
 			ApplyCodexSearchSelection(stContext, selections);
-			UpdateSearchBaselines(stContext, ilsInstance);
+			UpdateCodexSearchBaselines(stContext, ilsInstance);
 
 			const selectedCount = Object.keys(selections).length;
 			if (selectedCount === 0)

@@ -18,6 +18,12 @@ import
 	RunCodexEntrySearch,
 } from './search.js';
 
+import
+{
+	GetCodexAutoSearchMode,
+	SetCodexAutoSearchMode,
+} from './settings.js';
+
 import { promptManager } from '../../../openai.js';
 
 // =========================
@@ -256,13 +262,19 @@ export function InjectCodexPanel()
 				<i class="fa-solid fa-plus"></i>
 				<span>Add new entry</span>
 			</div>
-			<div id="codex_search_btn" class="menu_button menu_button_icon interactable" title="Ask the LLM which entries are relevant to the current moment (coming soon)">
+			<div id="codex_search_btn" class="menu_button menu_button_icon interactable" title="Ask the LLM which entries are relevant to the current moment and which description to inject">
 				<i class="fa-solid fa-magnifying-glass"></i>
 				<span>Find Relevant Entries</span>
 			</div>
-			<div id="codex_auto_btn" class="menu_button menu_button_icon interactable" title="Automatic Codex search (coming soon)">
+			<div id="codex_auto_btn" class="menu_button menu_button_icon interactable" title="Automatic Codex search: off">
 				<i class="fa-solid fa-bolt"></i>
 				<span>Auto</span>
+			</div>
+			<div id="codex_auto_menu" class="ils_scene_auto_menu" style="display:none">
+				<div class="ils_scene_auto_option interactable" data-mode="off"><i class="fa-solid fa-ban"></i> Off (manual only)</div>
+				<div class="ils_scene_auto_option interactable" data-mode="everyTurn"><i class="fa-solid fa-rotate"></i> Every turn</div>
+				<div class="ils_scene_auto_option interactable" data-mode="afterMessages"><i class="fa-solid fa-list-ol"></i> After N messages</div>
+				<div class="ils_scene_auto_option interactable" data-mode="keywords"><i class="fa-solid fa-key"></i> On keyword match</div>
 			</div>
 		</div>`;
 
@@ -281,10 +293,53 @@ export function InjectCodexPanel()
 	{
 		RunCodexEntrySearch(false);
 	});
-	$('#codex_auto_btn').on('click', () =>
+
+	// Auto search mode selector
+	const codexAutoMenu = $('#codex_auto_menu');
+	const updateCodexAutoButton = () =>
 	{
-		ShowWarning("The Codex search runs automatically together with the scene search (configure it with the Auto button in the Scene Index panel).");
+		const mode = GetCodexAutoSearchMode();
+		const modeInfo = {
+			off: { icon: "fa-ban", name: "off" },
+			everyTurn: { icon: "fa-rotate", name: "every turn" },
+			afterMessages: { icon: "fa-list-ol", name: "after N messages" },
+			keywords: { icon: "fa-key", name: "on keyword match" },
+		};
+		const info = modeInfo[mode] ?? modeInfo.off;
+		$('#codex_auto_btn').find('i').attr('class', "fa-solid " + info.icon);
+		$('#codex_auto_btn').toggleClass('ils_auto_active', mode !== "off");
+		$('#codex_auto_btn').attr('title', "Automatic Codex search: " + info.name);
+		codexAutoMenu.find('.ils_scene_auto_option').each(function()
+		{
+			$(this).toggleClass('ils_auto_selected', $(this).attr('data-mode') === mode);
+		});
+	};
+
+	$('#codex_auto_btn').on('click', function(e)
+	{
+		codexAutoMenu.toggle();
+		e.stopPropagation();
 	});
+
+	codexAutoMenu.find('.ils_scene_auto_option').on('click', async function(e)
+	{
+		await SetCodexAutoSearchMode($(this).attr('data-mode'));
+		updateCodexAutoButton();
+		codexAutoMenu.hide();
+		e.stopPropagation();
+	});
+
+	// Close the menu when clicking anywhere else
+	$(document).on('click', function(e)
+	{
+		if (!codexAutoMenu.is(':visible'))
+			return;
+		if ($(e.target).closest('#codex_auto_menu, #codex_auto_btn').length)
+			return;
+		codexAutoMenu.hide();
+	});
+
+	updateCodexAutoButton();
 
 	gCodexInjected = true;
 	RebuildCodexPanel();

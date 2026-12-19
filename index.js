@@ -86,6 +86,7 @@ import
 import
 {
 	RunAutoSceneSearchGate,
+	RunAutoCodexSearchGate,
 } from './search.js'
 
 import
@@ -1915,6 +1916,8 @@ async function OnChatChanged(data)
 	// Reset auto search baselines for the (possibly new) chat
 	ilsInstance.autoSearchLastMsgCount = stContext.chat.length;
 	ilsInstance.autoSearchSends = 0;
+	ilsInstance.codexAutoSearchLastMsgCount = stContext.chat.length;
+	ilsInstance.codexAutoSearchSends = 0;
 
 	// Legacy Recovery
 	if (ilsSettings.doLegacyRecovery)
@@ -1961,6 +1964,7 @@ async function ILS_generate_interceptor(chat, contextSize, abort, type)
 		return;
 
 	await RunAutoSceneSearchGate();
+	await RunAutoCodexSearchGate();
 	WriteCodexPromptContent();
 }
 

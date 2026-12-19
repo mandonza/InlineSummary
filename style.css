@@ -612,6 +612,7 @@ So instead python scirpt generates equivalent style that can be used instead, th
 	align-items: stretch;
 	gap: 4px;
 	margin-top: 6px;
+	position: relative;
 	flex: 0 0 auto;
 	width: 100%;
 }
