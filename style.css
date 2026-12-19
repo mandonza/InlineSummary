@@ -398,7 +398,8 @@ So instead python scirpt generates equivalent style that can be used instead, th
 	width: auto;
 }
 
-#ils_scene_auto_btn {
+#ils_scene_auto_btn,
+#codex_auto_btn {
 	display: inline-flex;
 	justify-content: center;
 	align-items: center;
@@ -407,12 +408,12 @@ So instead python scirpt generates equivalent style that can be used instead, th
 	flex: 0 0 auto;
 	width: auto;
 	white-space: nowrap;
-	opacity: 0.6;
 }
 
-#ils_scene_auto_btn.ils_auto_active {
-	opacity: 1;
+#ils_scene_auto_btn.ils_auto_active,
+#codex_auto_btn.ils_auto_active {
 	color: var(--SmartThemeEmColor);
+	font-weight: 600;
 }
 
 .ils_scene_auto_menu {
@@ -438,15 +439,20 @@ So instead python scirpt generates equivalent style that can be used instead, th
 	border-radius: 5px;
 	white-space: nowrap;
 	cursor: pointer;
+	opacity: 0.55;
 }
 
 .ils_scene_auto_option:hover {
+	opacity: 1;
 	background-color: var(--black30a);
 }
 
+/* The selected mode is the prominent one */
 .ils_scene_auto_option.ils_auto_selected {
+	opacity: 1;
 	color: var(--SmartThemeEmColor);
 	font-weight: 600;
+	background-color: var(--black30a);
 }
 
 .ils_scene_panel_row {

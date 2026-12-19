@@ -39,6 +39,11 @@ import
 
 import
 {
+	SetupAutoModeButton,
+} from './auto-button.js';
+
+import
+{
 	RunSceneSearch
 } from './search.js';
 
@@ -135,52 +140,14 @@ export function InjectScenePanel()
 		RunSceneSearch();
 	});
 
-	// Auto search mode selector
-	const autoMenu = $('#ils_scene_auto_menu');
-	const updateAutoButton = () =>
-	{
-		const mode = GetAutoSearchMode();
-		const modeInfo = {
-			off: { icon: "fa-ban", name: "off" },
-			everyTurn: { icon: "fa-rotate", name: "every turn" },
-			afterMessages: { icon: "fa-list-ol", name: "after N messages" },
-			keywords: { icon: "fa-key", name: "on keyword match" },
-		};
-		const info = modeInfo[mode] ?? modeInfo.off;
-		$('#ils_scene_auto_btn').find('i').attr('class', "fa-solid " + info.icon);
-		$('#ils_scene_auto_btn').toggleClass('ils_auto_active', mode !== "off");
-		$('#ils_scene_auto_btn').attr('title', "Automatic scene search: " + info.name);
-		autoMenu.find('.ils_scene_auto_option').each(function()
-		{
-			$(this).toggleClass('ils_auto_selected', $(this).attr('data-mode') === mode);
-		});
-	};
-
-	$('#ils_scene_auto_btn').on('click', function(e)
-	{
-		autoMenu.toggle();
-		e.stopPropagation();
+	// Auto search mode selector (shared component, independent mode)
+	SetupAutoModeButton({
+		buttonId: "ils_scene_auto_btn",
+		menuId: "ils_scene_auto_menu",
+		label: "Automatic scene search",
+		getMode: GetAutoSearchMode,
+		setMode: SetAutoSearchMode,
 	});
-
-	autoMenu.find('.ils_scene_auto_option').on('click', async function(e)
-	{
-		await SetAutoSearchMode($(this).attr('data-mode'));
-		updateAutoButton();
-		autoMenu.hide();
-		e.stopPropagation();
-	});
-
-	// Close the menu when clicking anywhere else
-	$(document).on('click', function(e)
-	{
-		if (!autoMenu.is(':visible'))
-			return;
-		if ($(e.target).closest('#ils_scene_auto_menu, #ils_scene_auto_btn').length)
-			return;
-		autoMenu.hide();
-	});
-
-	updateAutoButton();
 
 	gPanelInjected = true;
 }

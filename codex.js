@@ -24,6 +24,11 @@ import
 	SetCodexAutoSearchMode,
 } from './settings.js';
 
+import
+{
+	SetupAutoModeButton,
+} from './auto-button.js';
+
 import { promptManager } from '../../../openai.js';
 
 // =========================
@@ -294,52 +299,14 @@ export function InjectCodexPanel()
 		RunCodexEntrySearch(false);
 	});
 
-	// Auto search mode selector
-	const codexAutoMenu = $('#codex_auto_menu');
-	const updateCodexAutoButton = () =>
-	{
-		const mode = GetCodexAutoSearchMode();
-		const modeInfo = {
-			off: { icon: "fa-ban", name: "off" },
-			everyTurn: { icon: "fa-rotate", name: "every turn" },
-			afterMessages: { icon: "fa-list-ol", name: "after N messages" },
-			keywords: { icon: "fa-key", name: "on keyword match" },
-		};
-		const info = modeInfo[mode] ?? modeInfo.off;
-		$('#codex_auto_btn').find('i').attr('class', "fa-solid " + info.icon);
-		$('#codex_auto_btn').toggleClass('ils_auto_active', mode !== "off");
-		$('#codex_auto_btn').attr('title', "Automatic Codex search: " + info.name);
-		codexAutoMenu.find('.ils_scene_auto_option').each(function()
-		{
-			$(this).toggleClass('ils_auto_selected', $(this).attr('data-mode') === mode);
-		});
-	};
-
-	$('#codex_auto_btn').on('click', function(e)
-	{
-		codexAutoMenu.toggle();
-		e.stopPropagation();
+	// Auto search mode selector (shared component, independent mode)
+	SetupAutoModeButton({
+		buttonId: "codex_auto_btn",
+		menuId: "codex_auto_menu",
+		label: "Automatic Codex search",
+		getMode: GetCodexAutoSearchMode,
+		setMode: SetCodexAutoSearchMode,
 	});
-
-	codexAutoMenu.find('.ils_scene_auto_option').on('click', async function(e)
-	{
-		await SetCodexAutoSearchMode($(this).attr('data-mode'));
-		updateCodexAutoButton();
-		codexAutoMenu.hide();
-		e.stopPropagation();
-	});
-
-	// Close the menu when clicking anywhere else
-	$(document).on('click', function(e)
-	{
-		if (!codexAutoMenu.is(':visible'))
-			return;
-		if ($(e.target).closest('#codex_auto_menu, #codex_auto_btn').length)
-			return;
-		codexAutoMenu.hide();
-	});
-
-	updateCodexAutoButton();
 
 	gCodexInjected = true;
 	RebuildCodexPanel();
