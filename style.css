@@ -309,11 +309,12 @@ So instead python scirpt generates equivalent style that can be used instead, th
 	padding: 10px;
 }
 
-/* Low stacking priority: above chat content, but below ST popups, dialogs
-   and chat images (avatars/expressions) so they always draw over us */
+/* Low stacking priority: above the page background, but below ST popups,
+   dialogs and the character/persona images (expression sprites live at 2),
+   so those always draw over our side panels */
 #ils-scene-panel,
 #codex-panel {
-	z-index: 10;
+	z-index: 1;
 }
 
 .ils_scene_panel_toolbar {
