@@ -60,6 +60,12 @@ function SaveCodex(stContext)
 {
 	stContext.saveMetadataDebounced();
 	RebuildCodexPanel();
+
+	// Keep the prompt manager box content in sync immediately: generations
+	// AND prompt inspections must always see the current Codex state. The
+	// generation interceptor re-writes it as a safety net (it also recreates
+	// the box if a preset dropped it).
+	WriteCodexPromptContent();
 }
 
 export function AddCodexEntry(stContext, data)
