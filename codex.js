@@ -275,13 +275,9 @@ export function InjectCodexPanel()
 	if (gCodexInjected)
 		return;
 
-	const holder = document.getElementById("top-settings-holder");
-	if (!holder)
-		return;
-
-	// No wrapper drawer element and no top bar button: the panel is driven
-	// entirely by the Scene Index top button, so the top bar layout is
-	// untouched (the panel itself is position:fixed when open).
+	// No top bar button: the panel is driven entirely by the Scene Index top
+	// button. Appended to <body> (not the top bar) so its stacking stays low
+	// and does not inherit the top bar's elevated context.
 	const drawer = document.createElement("div");
 	drawer.id = "codex-panel";
 	drawer.className = "drawer-content fillRight closedDrawer";
@@ -314,7 +310,7 @@ export function InjectCodexPanel()
 			</div>
 		</div>`;
 
-	holder.appendChild(drawer);
+	document.body.appendChild(drawer);
 
 	// The Codex drawer has no top bar button of its own: it is opened and
 	// closed together with the Scene Index panel (see SyncDrawersFromScene).

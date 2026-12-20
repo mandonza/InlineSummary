@@ -4,8 +4,6 @@
 // Includes/API/Globals
 // =========================
 
-import { doNavbarIconClick } from "../../../../script.js";
-
 import
 {
 	kExtraDataKey,
@@ -65,48 +63,58 @@ export function InjectScenePanel()
 		return;
 	}
 
-	const drawer = document.createElement("div");
-	drawer.id = "ils-drawer";
-	drawer.className = "drawer";
-	drawer.innerHTML = `
+	// The toggle button lives in the top bar; the panel itself is appended to
+	// <body> so its stacking is not trapped in the top bar's elevated context
+	// (the panels must paint below chat images and ST interfaces).
+	const toggle = document.createElement("div");
+	toggle.id = "ils-drawer";
+	toggle.className = "drawer";
+	toggle.innerHTML = `
 		<div class="drawer-toggle drawer-header">
 			<div class="drawer-icon fa-solid fa-list-ul fa-fw closedIcon" title="Scene Index"></div>
+		</div>`;
+
+	holder.appendChild(toggle);
+
+	const panel = document.createElement("div");
+	panel.id = "ils-scene-panel";
+	panel.className = "drawer-content fillLeft closedDrawer";
+	panel.innerHTML = `
+		<div class="ils_scene_panel_toolbar">
+			<div id="ils_scene_panel_title">Scene Index</div>
+			<div id="ils_scene_panel_total" class="ils_total_green" title="Total tokens of scenes included in prompts">~0t</div>
+			<div id="ils_scene_panel_pin" class="interactable fa-solid fa-thumbtack" title="Pin panel open"></div>
 		</div>
-		<div id="ils-scene-panel" class="drawer-content fillLeft closedDrawer">
-			<div class="ils_scene_panel_toolbar">
-				<div id="ils_scene_panel_title">Scene Index</div>
-				<div id="ils_scene_panel_total" class="ils_total_green" title="Total tokens of scenes included in prompts">~0t</div>
-				<div id="ils_scene_panel_pin" class="interactable fa-solid fa-thumbtack" title="Pin panel open"></div>
+		<div id="ils_scene_panel_scroll" class="scrollableInner"></div>
+		<div class="ils_scene_panel_bottom">
+			<div id="ils_scene_search_btn" class="menu_button menu_button_icon interactable" title="Ask the LLM which scenes are relevant to the current moment and show only those">
+				<i class="fa-solid fa-magnifying-glass"></i>
+				<span>Find Relevant Scenes</span>
 			</div>
-			<div id="ils_scene_panel_scroll" class="scrollableInner"></div>
-			<div class="ils_scene_panel_bottom">
-				<div id="ils_scene_search_btn" class="menu_button menu_button_icon interactable" title="Ask the LLM which scenes are relevant to the current moment and show only those">
-					<i class="fa-solid fa-magnifying-glass"></i>
-					<span>Find Relevant Scenes</span>
-				</div>
-				<div id="ils_scene_auto_btn" class="menu_button menu_button_icon interactable" title="Automatic scene search: off">
-					<i class="fa-solid fa-bolt"></i>
-					<span>Auto</span>
-				</div>
-				<div id="ils_scene_auto_menu" class="ils_scene_auto_menu" style="display:none">
-					<div class="ils_scene_auto_option interactable" data-mode="off"><i class="fa-solid fa-ban"></i> Off (manual only)</div>
-					<div class="ils_scene_auto_option interactable" data-mode="everyTurn"><i class="fa-solid fa-rotate"></i> Every turn</div>
-					<div class="ils_scene_auto_option interactable" data-mode="afterMessages"><i class="fa-solid fa-list-ol"></i> After N messages</div>
-					<div class="ils_scene_auto_option interactable" data-mode="keywords"><i class="fa-solid fa-key"></i> On keyword match</div>
-				</div>
+			<div id="ils_scene_auto_btn" class="menu_button menu_button_icon interactable" title="Automatic scene search: off">
+				<i class="fa-solid fa-bolt"></i>
+				<span>Auto</span>
+			</div>
+			<div id="ils_scene_auto_menu" class="ils_scene_auto_menu" style="display:none">
+				<div class="ils_scene_auto_option interactable" data-mode="off"><i class="fa-solid fa-ban"></i> Off (manual only)</div>
+				<div class="ils_scene_auto_option interactable" data-mode="everyTurn"><i class="fa-solid fa-rotate"></i> Every turn</div>
+				<div class="ils_scene_auto_option interactable" data-mode="afterMessages"><i class="fa-solid fa-list-ol"></i> After N messages</div>
+				<div class="ils_scene_auto_option interactable" data-mode="keywords"><i class="fa-solid fa-key"></i> On keyword match</div>
 			</div>
 		</div>`;
 
-	holder.appendChild(drawer);
+	document.body.appendChild(panel);
 
-	// ST's auto-binding only covers drawers present at load, bind manually.
-	// The top button opens both panels; only unpinned panels are closed by it.
+	// Bind manually: the top button opens both panels; only unpinned panels
+	// are closed by it.
 	$('#ils-drawer .drawer-toggle').on('click', function()
 	{
 		const scenePanel = $('#ils-scene-panel');
-		if (!scenePanel.hasClass('openDrawer') || !scenePanel.hasClass('pinnedOpen'))
+		const wasOpen = scenePanel.hasClass('openDrawer');
+		if (!wasOpen || !scenePanel.hasClass('pinnedOpen'))
 		{
-			doNavbarIconClick.call(this);
+			scenePanel.toggleClass('closedDrawer openDrawer');
+			$(this).find('.drawer-icon').toggleClass('closedIcon openIcon');
 		}
 		HandleTopButtonForCodex();
 		RebuildCodexPanel();
