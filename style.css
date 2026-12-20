@@ -309,6 +309,13 @@ So instead python scirpt generates equivalent style that can be used instead, th
 	padding: 10px;
 }
 
+/* Low stacking priority: above chat content, but below ST popups, dialogs
+   and chat images (avatars/expressions) so they always draw over us */
+#ils-scene-panel,
+#codex-panel {
+	z-index: 10;
+}
+
 .ils_scene_panel_toolbar {
 	display: flex;
 	align-items: baseline;
