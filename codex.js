@@ -182,22 +182,47 @@ export function EnsureCodexPromptRegistered()
 	return true;
 }
 
-// Composes the text of all entries selected for injection.
+// Converts an entry title into a snake_case XML-ish tag name.
+function SlugifyTag(title)
+{
+	const slug = String(title ?? "")
+		.toLowerCase()
+		.replace(/[^a-z0-9]+/g, "_")
+		.replace(/_+/g, "_")
+		.replace(/^_+|_+$/g, "");
+
+	return slug || "codex_entry";
+}
+
+// Composes the text of all entries selected for injection. Each entry is
+// enclosed in a tag derived from its title, so the model can locate details
+// unambiguously; the whole set is wrapped in a <codex> block.
 function GetCodexInjectionText(stContext)
 {
 	const entries = GetCodexEntries(stContext).filter(entry => entry.mode !== "none");
 
 	const parts = [];
+	const usedTags = new Set();
 	for (const entry of entries)
 	{
 		const content = ((entry.mode === "short") ? entry.short : entry.detailed) ?? "";
 		if (content.trim() === "")
 			continue;
-		const title = (entry.title ?? "").trim();
-		parts.push(title !== "" ? `${title}\n${content.trim()}` : content.trim());
+
+		const baseTag = SlugifyTag(entry.title);
+		let tag = baseTag;
+		let suffix = 2;
+		while (usedTags.has(tag))
+			tag = `${baseTag}_${suffix++}`;
+		usedTags.add(tag);
+
+		parts.push(`<${tag}>\n${content.trim()}\n</${tag}>`);
 	}
 
-	return parts.join("\n\n");
+	if (parts.length === 0)
+		return "";
+
+	return `<codex>\n${parts.join("\n")}\n</codex>`;
 }
 
 // Writes the composed entry text into the prompt manager box. Called by the
