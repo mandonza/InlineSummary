@@ -551,8 +551,9 @@ export function RebuildCodexPanel()
 	if (countEl)
 		countEl.textContent = entries.length + (entries.length === 1 ? " entry" : " entries");
 
-	// Session-only collapse state
-	ilsInstance.codexCollapsedFolders ??= new Set();
+	// Session-only collapse state: folders start collapsed every session,
+	// only explicitly expanded ones render open
+	ilsInstance.codexExpandedFolders ??= new Set();
 
 	const knownFolders = new Set(folders);
 	const groupOf = (entry) =>
@@ -568,7 +569,7 @@ export function RebuildCodexPanel()
 		header.setAttribute("data-folder", name);
 
 		const caret = document.createElement("div");
-		caret.className = "codex_folder_caret fa-solid " + (ilsInstance.codexCollapsedFolders.has(name) ? "fa-caret-right" : "fa-caret-down");
+		caret.className = "codex_folder_caret fa-solid " + (ilsInstance.codexExpandedFolders.has(name) ? "fa-caret-down" : "fa-caret-right");
 
 		const icon = document.createElement("div");
 		icon.className = "codex_folder_icon fa-solid fa-folder";
@@ -620,11 +621,11 @@ export function RebuildCodexPanel()
 			if (e.target.closest(".codex_panel_btn"))
 				return;
 
-			const collapsed = ilsInstance.codexCollapsedFolders;
-			if (collapsed.has(name))
-				collapsed.delete(name);
+			const expanded = ilsInstance.codexExpandedFolders;
+			if (expanded.has(name))
+				expanded.delete(name);
 			else
-				collapsed.add(name);
+				expanded.add(name);
 
 			RebuildCodexPanel();
 		});
@@ -766,7 +767,7 @@ export function RebuildCodexPanel()
 
 		panel.append(createFolderHeader(folder, group.length));
 
-		if (ilsInstance.codexCollapsedFolders.has(folder))
+		if (!ilsInstance.codexExpandedFolders.has(folder))
 			continue;
 
 		for (const entry of group)
