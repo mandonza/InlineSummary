@@ -122,6 +122,7 @@ export function AddCodexEntry(stContext, data)
 
 export function UpdateCodexEntry(stContext, uid, data)
 {
+	const codex = GetCodexData(stContext);
 	const entry = GetCodexEntry(stContext, uid);
 	if (!entry)
 		return null;
