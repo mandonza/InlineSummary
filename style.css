@@ -355,14 +355,16 @@ So instead python scirpt generates equivalent style that can be used instead, th
 }
 
 #ils_scene_panel_pin,
-#codex_panel_pin {
+#codex_panel_pin,
+#codex_folder_btn {
 	padding: 2px 6px;
 	opacity: 0.6;
 	cursor: pointer;
 }
 
 #ils_scene_panel_pin:hover,
-#codex_panel_pin:hover {
+#codex_panel_pin:hover,
+#codex_folder_btn:hover {
 	opacity: 1;
 }
 
@@ -537,6 +539,64 @@ So instead python scirpt generates equivalent style that can be used instead, th
 	flex: 1;
 	min-height: 0;
 	overflow-y: auto;
+}
+
+.codex_folder_header {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	padding: 4px 6px;
+	border: 1px solid var(--SmartThemeBorderColor);
+	border-radius: 5px;
+	background: linear-gradient(90deg, var(--black30a), transparent);
+	cursor: pointer;
+	font-size: 0.85rem;
+	font-weight: 600;
+	user-select: none;
+}
+
+.codex_folder_header:hover {
+	opacity: 0.9;
+}
+
+.codex_folder_caret {
+	opacity: 0.7;
+	width: 12px;
+}
+
+.codex_folder_icon {
+	opacity: 0.8;
+}
+
+.codex_folder_label {
+	flex: 1;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.codex_folder_count {
+	font-size: 0.75rem;
+	opacity: 0.7;
+}
+
+.codex_panel_arrows {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	flex: 0 0 auto;
+}
+
+.codex_panel_arrow {
+	padding: 0 3px;
+	opacity: 0.4;
+	cursor: pointer;
+	line-height: 1;
+}
+
+.codex_panel_arrow:hover {
+	opacity: 1;
+	color: var(--SmartThemeEmColor);
 }
 
 .codex_panel_row {

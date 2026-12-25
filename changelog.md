@@ -1,5 +1,9 @@
 # Full Changelog
 
+#### v1.7.0
+Added **folders** to the Codex panel: create named folders (folder button in the panel toolbar), assign entries through the entry editor's Folder selector, and re-order entries with up/down arrows on the left side of each row. Folders sit alphabetically on top of the list, each with a collapse caret, entry count, rename and delete buttons (deleting a folder keeps its entries, they become unfoldered).<br>
+Folder structure carries into the injection: entries inside a folder are wrapped in a folder tag derived from its name (e.g. `<characters>`), unfoldered entries remain directly inside `<codex>`.
+
 #### v1.6.1
 Added the **Codex AI search**: "Find Relevant Entries" asks the LLM which entries are relevant to the current moment and whether the short or detailed description fits each one, then updates the entries' visibility accordingly. Runs with the same connection profile and context walk as the scene search, and the auto search gate now triggers both searches sequentially. Selection reasons are shown in the entry tooltips; two new settings provide the selection criteria and the short/detailed mode guidance.
 

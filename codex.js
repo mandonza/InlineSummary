@@ -35,20 +35,35 @@ import { promptManager } from '../../../openai.js';
 // Codex Storage
 // =========================
 
-// Entry shape: { uid, title, short, detailed, keywords, abstract, mode }
+// Entry shape: { uid, title, short, detailed, keywords, abstract, mode, folder, order }
 // mode: "none" | "short" | "detailed" - which version is injected into prompts.
+// folder: name of the folder the entry belongs to ("" = unfoldered).
+// order: position of the entry within its group (folder or unfoldered).
 
 const kCodexModes = ["none", "short", "detailed"];
 
 function GetCodexData(stContext)
 {
-	stContext.chatMetadata.ils_codex ??= { entries: [], nextUid: 1 };
+	stContext.chatMetadata.ils_codex ??= { entries: [], folders: [], nextUid: 1 };
 	return stContext.chatMetadata.ils_codex;
 }
 
 export function GetCodexEntries(stContext)
 {
 	return GetCodexData(stContext).entries;
+}
+
+export function GetCodexFolders(stContext)
+{
+	return GetCodexData(stContext).folders;
+}
+
+// Returns the folder name if it exists in the folder list, else "" (orphaned
+// folder references from removed folders are treated as unfoldered).
+function knownFolderOf(stContext, folder)
+{
+	const name = folder ?? "";
+	return GetCodexFolders(stContext).includes(name) ? name : "";
 }
 
 export function GetCodexEntry(stContext, uid)
@@ -68,9 +83,23 @@ function SaveCodex(stContext)
 	WriteCodexPromptContent();
 }
 
+// Sorts entries of a group by their manual order (stable for ties).
+function SortGroup(group)
+{
+	return group.sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || (a.uid - b.uid));
+}
+
+// Assigns consecutive order values to every member of a group.
+function RenumberGroup(group)
+{
+	SortGroup(group).forEach((entry, index) => entry.order = index);
+}
+
 export function AddCodexEntry(stContext, data)
 {
 	const codex = GetCodexData(stContext);
+	const folder = data.folder ?? "";
+	const group = codex.entries.filter(entry => (entry.folder ?? "") === folder);
 	const entry = {
 		uid: codex.nextUid++,
 		title: data.title ?? "",
@@ -79,6 +108,8 @@ export function AddCodexEntry(stContext, data)
 		keywords: data.keywords ?? "",
 		abstract: data.abstract ?? "",
 		mode: kCodexModes.includes(data.mode) ? data.mode : "none",
+		folder,
+		order: group.length,
 	};
 	codex.entries.push(entry);
 	SaveCodex(stContext);
@@ -98,8 +129,101 @@ export function UpdateCodexEntry(stContext, uid, data)
 	if (data.abstract !== undefined) entry.abstract = data.abstract;
 	if (data.mode !== undefined && kCodexModes.includes(data.mode)) entry.mode = data.mode;
 
+	// Folder changed: re-number both affected groups so the entry lands at
+	// the end of its new folder
+	if (data.folder !== undefined && data.folder !== (entry.folder ?? ""))
+	{
+		RenumberGroup(codex.entries.filter(e => (e.folder ?? "") === (entry.folder ?? "")));
+		entry.folder = data.folder;
+		entry.order = codex.entries.filter(e => (e.folder ?? "") === data.folder).length - 1;
+	}
+
 	SaveCodex(stContext);
 	return entry;
+}
+
+// Moves an entry up (-1) or down (+1) within its group.
+export function MoveCodexEntry(stContext, uid, direction)
+{
+	const codex = GetCodexData(stContext);
+	const entry = GetCodexEntry(stContext, uid);
+	if (!entry)
+		return false;
+
+	const group = SortGroup(codex.entries.filter(e => (e.folder ?? "") === (entry.folder ?? "")));
+	const index = group.findIndex(e => e.uid === uid);
+	const target = group[index + direction];
+	if (!target)
+		return false;
+
+	RenumberGroup(group);
+	const temp = entry.order;
+	entry.order = target.order;
+	target.order = temp;
+
+	SaveCodex(stContext);
+	return true;
+}
+
+// Creates a folder. Returns false if the name is empty or already exists.
+export function CreateCodexFolder(stContext, name)
+{
+	const trimmed = String(name ?? "").trim();
+	if (trimmed === "")
+		return false;
+
+	const folders = GetCodexFolders(stContext);
+	if (folders.some(folder => folder.toLowerCase() === trimmed.toLowerCase()))
+		return false;
+
+	folders.push(trimmed);
+	SaveCodex(stContext);
+	return true;
+}
+
+// Renames a folder, updating all member entries. Returns false if the new
+// name is empty or collides with another folder.
+export function RenameCodexFolder(stContext, oldName, newName)
+{
+	const trimmed = String(newName ?? "").trim();
+	if (trimmed === "" || trimmed === oldName)
+		return false;
+
+	const folders = GetCodexFolders(stContext);
+	if (!folders.includes(oldName) || folders.some(folder => folder.toLowerCase() === trimmed.toLowerCase()))
+		return false;
+
+	folders[folders.indexOf(oldName)] = trimmed;
+	for (const entry of GetCodexEntries(stContext))
+	{
+		if ((entry.folder ?? "") === oldName)
+			entry.folder = trimmed;
+	}
+
+	SaveCodex(stContext);
+	return true;
+}
+
+// Deletes a folder: entries are kept and become unfoldered.
+export function DeleteCodexFolder(stContext, name)
+{
+	const folders = GetCodexFolders(stContext);
+	const index = folders.indexOf(name);
+	if (index === -1)
+		return false;
+
+	folders.splice(index, 1);
+	for (const entry of GetCodexEntries(stContext))
+	{
+		if ((entry.folder ?? "") === name)
+		{
+			entry.folder = "";
+			entry.order = 0;
+		}
+	}
+
+	SaveCodex(stContext);
+	return true;
 }
 
 export function SetCodexEntryMode(stContext, uid, mode)
@@ -195,29 +319,56 @@ function SlugifyTag(title)
 }
 
 // Composes the text of all entries selected for injection. Each entry is
-// enclosed in a tag derived from its title, so the model can locate details
-// unambiguously; the whole set is wrapped in a <codex> block.
+// enclosed in a tag derived from its title; entries belonging to a folder
+// are additionally wrapped in a folder tag (folders alphabetical first),
+// and the whole set is wrapped in a <codex> block.
 function GetCodexInjectionText(stContext)
 {
-	const entries = GetCodexEntries(stContext).filter(entry => entry.mode !== "none");
+	const allEntries = GetCodexEntries(stContext);
+	const entries = allEntries.filter(entry => entry.mode !== "none");
+	const folders = [...GetCodexFolders(stContext)].sort((a, b) => a.localeCompare(b));
 
-	const parts = [];
 	const usedTags = new Set();
-	for (const entry of entries)
+	const uniqueTag = (base) =>
+	{
+		let tag = base;
+		let suffix = 2;
+		while (usedTags.has(tag))
+			tag = `${base}_${suffix++}`;
+		usedTags.add(tag);
+		return tag;
+	};
+
+	const composeEntry = (entry) =>
 	{
 		const content = ((entry.mode === "short") ? entry.short : entry.detailed) ?? "";
 		if (content.trim() === "")
+			return "";
+
+		const tag = uniqueTag(SlugifyTag(entry.title));
+		return `<${tag}>\n${content.trim()}\n</${tag}>`;
+	};
+
+	const composeGroup = (group) =>
+		SortGroup(group)
+			.map(composeEntry)
+			.filter(text => text !== "")
+			.join("\n");
+
+	const parts = [];
+	for (const folder of folders)
+	{
+		const groupText = composeGroup(entries.filter(entry => knownFolderOf(stContext, entry.folder ?? "") === folder));
+		if (groupText === "")
 			continue;
 
-		const baseTag = SlugifyTag(entry.title);
-		let tag = baseTag;
-		let suffix = 2;
-		while (usedTags.has(tag))
-			tag = `${baseTag}_${suffix++}`;
-		usedTags.add(tag);
-
-		parts.push(`<${tag}>\n${content.trim()}\n</${tag}>`);
+		const tag = uniqueTag(SlugifyTag(folder));
+		parts.push(`<${tag}>\n${groupText}\n</${tag}>`);
 	}
+
+	const unfolderedText = composeGroup(entries.filter(entry => knownFolderOf(stContext, entry.folder ?? "") === ""));
+	if (unfolderedText !== "")
+		parts.push(unfolderedText);
 
 	if (parts.length === 0)
 		return "";
@@ -286,6 +437,7 @@ export function InjectCodexPanel()
 			<div id="codex_panel_title">Codex</div>
 			<div id="codex_panel_count" title="Number of entries"></div>
 			<div id="codex_panel_total" title="Tokens of the entries injected into prompts (based on their selected visibility)">~0t</div>
+			<div id="codex_folder_btn" class="interactable fa-solid fa-folder-plus" title="New folder"></div>
 			<div id="codex_panel_pin" class="interactable fa-solid fa-thumbtack" title="Pin panel open"></div>
 		</div>
 		<div id="codex_panel_scroll" class="scrollableInner"></div>
@@ -321,6 +473,19 @@ export function InjectCodexPanel()
 	});
 
 	$('#codex_add_btn').on('click', () => OpenCodexEntryEditor(null));
+	$('#codex_folder_btn').on('click', async () =>
+	{
+		const { Popup } = await import('../../../../scripts/popup.js');
+		const name = await Popup.show.input("New Folder", "Folder name:", "");
+		if (name && CreateCodexFolder(SillyTavern.getContext(), name))
+		{
+			toastr.success("[ILS] Folder created.");
+		}
+		else if (name)
+		{
+			ShowWarning("Could not create the folder: the name is empty or already exists.");
+		}
+	});
 	$('#codex_search_btn').on('click', () =>
 	{
 		RunCodexEntrySearch(false);
@@ -373,6 +538,7 @@ export function RebuildCodexPanel()
 
 	const stContext = SillyTavern.getContext();
 	const entries = GetCodexEntries(stContext);
+	const folders = [...GetCodexFolders(stContext)].sort((a, b) => a.localeCompare(b));
 	const panel = $(scroll);
 	panel.empty();
 
@@ -380,11 +546,119 @@ export function RebuildCodexPanel()
 	if (countEl)
 		countEl.textContent = entries.length + (entries.length === 1 ? " entry" : " entries");
 
-	for (const entry of entries)
+	// Session-only collapse state
+	ilsInstance.codexCollapsedFolders ??= new Set();
+
+	const knownFolders = new Set(folders);
+	const groupOf = (entry) =>
+	{
+		const folder = entry.folder ?? "";
+		return knownFolders.has(folder) ? folder : "";
+	};
+
+	const createFolderHeader = (name, count) =>
+	{
+		const header = document.createElement("div");
+		header.className = "codex_folder_header";
+		header.setAttribute("data-folder", name);
+
+		const caret = document.createElement("div");
+		caret.className = "codex_folder_caret fa-solid " + (ilsInstance.codexCollapsedFolders.has(name) ? "fa-caret-right" : "fa-caret-down");
+
+		const icon = document.createElement("div");
+		icon.className = "codex_folder_icon fa-solid fa-folder";
+
+		const label = document.createElement("div");
+		label.className = "codex_folder_label";
+		label.textContent = name;
+
+		const countEl = document.createElement("div");
+		countEl.className = "codex_folder_count";
+		countEl.textContent = count;
+
+		const renameBtn = document.createElement("div");
+		renameBtn.className = "codex_panel_btn interactable fa-solid fa-pen";
+		renameBtn.title = "Rename folder";
+		renameBtn.tabIndex = 0;
+		renameBtn.addEventListener("click", async (e) =>
+		{
+			e.stopPropagation();
+			const { Popup } = await import('../../../../scripts/popup.js');
+			const newName = await Popup.show.input("Rename Folder", `New name for '${name}':`, name);
+			if (newName && RenameCodexFolder(stContext, name, newName) === false)
+				ShowWarning("Could not rename the folder: the name is empty or already exists.");
+		});
+
+		const deleteBtn = document.createElement("div");
+		deleteBtn.className = "codex_panel_btn interactable fa-solid fa-trash";
+		deleteBtn.title = "Delete folder (entries are kept, they become unfoldered)";
+		deleteBtn.tabIndex = 0;
+		deleteBtn.addEventListener("click", async (e) =>
+		{
+			e.stopPropagation();
+			const { POPUP_RESULT, Popup } = await import('../../../../scripts/popup.js');
+			const confirm = await Popup.show.confirm("Delete Folder", `Delete folder '${name}'? Its entries are kept and become unfoldered.`);
+			if (confirm === POPUP_RESULT.AFFIRMATIVE)
+				DeleteCodexFolder(stContext, name);
+		});
+
+		header.appendChild(caret);
+		header.appendChild(icon);
+		header.appendChild(label);
+		header.appendChild(countEl);
+		header.appendChild(renameBtn);
+		header.appendChild(deleteBtn);
+
+		// Click anywhere else on the header toggles collapse
+		header.addEventListener("click", (e) =>
+		{
+			if (e.target.closest(".codex_panel_btn"))
+				return;
+
+			const collapsed = ilsInstance.codexCollapsedFolders;
+			if (collapsed.has(name))
+				collapsed.delete(name);
+			else
+				collapsed.add(name);
+
+			RebuildCodexPanel();
+		});
+
+		return header;
+	};
+
+	const createEntryRow = (entry) =>
 	{
 		const row = document.createElement("div");
 		row.className = "codex_panel_row";
 		row.setAttribute("data-uid", entry.uid);
+
+		// Reorder arrows (left side)
+		const arrowsCol = document.createElement("div");
+		arrowsCol.className = "codex_panel_arrows";
+
+		const upBtn = document.createElement("div");
+		upBtn.className = "codex_panel_arrow interactable fa-solid fa-caret-up";
+		upBtn.title = "Move up";
+		upBtn.tabIndex = 0;
+		upBtn.addEventListener("click", (e) =>
+		{
+			e.stopPropagation();
+			MoveCodexEntry(stContext, entry.uid, -1);
+		});
+
+		const downBtn = document.createElement("div");
+		downBtn.className = "codex_panel_arrow interactable fa-solid fa-caret-down";
+		downBtn.title = "Move down";
+		downBtn.tabIndex = 0;
+		downBtn.addEventListener("click", (e) =>
+		{
+			e.stopPropagation();
+			MoveCodexEntry(stContext, entry.uid, 1);
+		});
+
+		arrowsCol.appendChild(upBtn);
+		arrowsCol.appendChild(downBtn);
 
 		// Text content column (title + abstract)
 		const contentCol = document.createElement("div");
@@ -473,10 +747,30 @@ export function RebuildCodexPanel()
 			OpenCodexEntryEditor(entry.uid);
 		});
 
+		row.appendChild(arrowsCol);
 		row.appendChild(contentCol);
 		row.appendChild(buttonRow);
-		panel.append(row);
+
+		return row;
+	};
+
+	// Folders first (alphabetical), then unfoldered entries
+	for (const folder of folders)
+	{
+		const group = SortGroup(entries.filter(entry => groupOf(entry) === folder));
+
+		panel.append(createFolderHeader(folder, group.length));
+
+		if (ilsInstance.codexCollapsedFolders.has(folder))
+			continue;
+
+		for (const entry of group)
+			panel.append(createEntryRow(entry));
 	}
+
+	const unfoldered = SortGroup(entries.filter(entry => groupOf(entry) === ""));
+	for (const entry of unfoldered)
+		panel.append(createEntryRow(entry));
 
 	if (entries.length === 0)
 	{
@@ -579,6 +873,21 @@ async function OpenCodexEntryEditorInner(uid)
 	const keywordsInput = makeField("Keywords", "codex_edit_keywords", false);
 	const abstractInput = makeField("Abstract (one succinct sentence describing the entry, used by the AI search)", "codex_edit_abstract", true, 2);
 
+	// Folder selector
+	const folders = [...GetCodexFolders(stContext)].sort((a, b) => a.localeCompare(b));
+	const folderLabel = document.createElement("label");
+	folderLabel.textContent = "Folder";
+	folderLabel.setAttribute("for", "codex_edit_folder");
+	const folderSelect = document.createElement("select");
+	folderSelect.id = "codex_edit_folder";
+	folderSelect.className = "text_pole";
+	folderSelect.style.width = "100%";
+	folderSelect.appendChild(new Option("(no folder)", ""));
+	for (const folder of folders)
+		folderSelect.appendChild(new Option(folder, folder));
+	form.appendChild(folderLabel);
+	form.appendChild(folderSelect);
+
 	if (entry)
 	{
 		titleInput.value = entry.title;
@@ -586,6 +895,7 @@ async function OpenCodexEntryEditorInner(uid)
 		detailedInput.value = entry.detailed;
 		keywordsInput.value = entry.keywords;
 		abstractInput.value = entry.abstract;
+		folderSelect.value = knownFolderOf(stContext, entry.folder ?? "");
 	}
 
 	const result = await callGenericPopup(form, POPUP_TYPE.CONFIRM, "", {
@@ -604,6 +914,7 @@ async function OpenCodexEntryEditorInner(uid)
 		detailed: String(detailedInput.value),
 		keywords: String(keywordsInput.value).trim(),
 		abstract: String(abstractInput.value).trim(),
+		folder: folderSelect.value,
 	};
 
 	if (uid !== null)
