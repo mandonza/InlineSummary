@@ -45,6 +45,10 @@ const kCodexModes = ["none", "short", "detailed"];
 function GetCodexData(stContext)
 {
 	stContext.chatMetadata.ils_codex ??= { entries: [], folders: [], nextUid: 1 };
+
+	// Backfill chats created before folders existed
+	stContext.chatMetadata.ils_codex.folders ??= [];
+
 	return stContext.chatMetadata.ils_codex;
 }
 
@@ -55,7 +59,7 @@ export function GetCodexEntries(stContext)
 
 export function GetCodexFolders(stContext)
 {
-	return GetCodexData(stContext).folders;
+	return GetCodexData(stContext).folders ?? [];
 }
 
 // Returns the folder name if it exists in the folder list, else "" (orphaned

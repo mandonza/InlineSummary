@@ -1937,8 +1937,17 @@ async function OnChatChanged(data)
 	}
 
 	RebuildScenePanel();
-	RebuildCodexPanel();
-	EnsureCodexPromptRegistered();
+
+	// A codex failure must never take the scene panel down with it
+	try
+	{
+		RebuildCodexPanel();
+		EnsureCodexPromptRegistered();
+	}
+	catch (e)
+	{
+		console.error("[ILS] Codex panel rebuild failed:", e);
+	}
 }
 
 function OnMoreMsgLoaded(data)
