@@ -770,7 +770,11 @@ export function RebuildCodexPanel()
 			continue;
 
 		for (const entry of group)
-			panel.append(createEntryRow(entry));
+		{
+			const row = createEntryRow(entry);
+			row.classList.add("codex_panel_row_indented");
+			panel.append(row);
+		}
 	}
 
 	const unfoldered = SortGroup(entries.filter(entry => groupOf(entry) === ""));

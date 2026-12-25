@@ -615,6 +615,11 @@ So instead python scirpt generates equivalent style that can be used instead, th
 	opacity: 0.9;
 }
 
+/* Entries inside a folder are slightly indented under the folder header */
+.codex_panel_row.codex_panel_row_indented {
+	margin-left: 12px;
+}
+
 .codex_panel_content {
 	flex: 1;
 	min-width: 0;
