@@ -67,7 +67,9 @@ export function BuildStructureInstruction(ilsSettings)
 		'"Summary": The detailed summary body, following the summary instructions above.',
 		'"Keywords": ' + GetFieldDescription("keywords", ilsSettings),
 		"",
-		'All values must be plain text strings, escape quotes and newlines inside strings as \\" and \\n. Do not include the header or abstract inside the summary body.',
+		'Every value must be a single JSON string on one line: any newline inside a value is written as the two-character sequence \\n (e.g. "Line one.\\nLine two."), never as a real line break.',
+		'Quotes inside a value are written as \\".',
+		'Do not include the header or abstract inside the summary body.',
 	].join("\n");
 }
 
