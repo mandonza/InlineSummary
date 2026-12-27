@@ -350,7 +350,8 @@ async function GenerateSearchResponseViaService(stContext, ilsSettings, promptMs
 	if (!profile)
 		throw new Error(`Connection profile '${ilsSettings.searchProfileName}' not found.`);
 
-	const maxTokens = (ilsSettings.tokenLimit > 0) ? ilsSettings.tokenLimit : 4096;
+	const maxTokens = (ilsSettings.tokenLimit > 0) ? ilsSettings.tokenLimit : (Number(ilsSettings.sceneSearchMaxTokens) || 4096);
+	const reasoningEffort = ilsSettings.sceneSearchReasoningEffort || "max";
 
 	// Text completion profiles take a single prompt string, chat completion takes messages
 	const isTextGen = profile.api === "textgenerationwebui";
@@ -360,8 +361,7 @@ async function GenerateSearchResponseViaService(stContext, ilsSettings, promptMs
 
 	const result = await stContext.ConnectionManagerRequestService.sendRequest(
 		profile.id, prompt, maxTokens, undefined,
-		// Maximum reasoning on all extension requests
-		{ reasoning_effort: "max", include_reasoning: true });
+		{ reasoning_effort: reasoningEffort, include_reasoning: true });
 	return String(result?.content ?? "");
 }
 
@@ -623,7 +623,8 @@ export async function RunCodexEntrySearch(isAuto = false)
 				if (!profile)
 					throw new Error(`Connection profile '${ilsSettings.searchProfileName}' not found.`);
 
-				const maxTokens = (ilsSettings.tokenLimit > 0) ? ilsSettings.tokenLimit : 4096;
+				const maxTokens = (ilsSettings.tokenLimit > 0) ? ilsSettings.tokenLimit : (Number(ilsSettings.codexSearchMaxTokens) || 4096);
+				const reasoningEffort = ilsSettings.codexSearchReasoningEffort || "max";
 				const isTextGen = (stContext.mainApi ?? "").toLowerCase() !== "openai";
 				const prompt = isTextGen
 					? promptMsg.map(msg => msg.content).join("\n")
@@ -631,8 +632,7 @@ export async function RunCodexEntrySearch(isAuto = false)
 
 				const result = await stContext.ConnectionManagerRequestService.sendRequest(
 					profile.id, prompt, maxTokens, undefined,
-					// Maximum reasoning on all extension requests
-					{ reasoning_effort: "max", include_reasoning: true });
+					{ reasoning_effort: reasoningEffort, include_reasoning: true });
 				responseText = String(result?.content ?? "");
 			}
 			else

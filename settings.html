@@ -138,6 +138,28 @@
 				</select>
 				<label for="ils_setting_search_msg_depth">AI Scene Search Message Depth (0 for none)</label>
 				<input class="neo-range-input" type="number" id="ils_setting_search_msg_depth" min="0" max="9999999999" step="1" value="20" title="How many of the most recent chat messages are given to the LLM as context for the scene search">
+				<label for="ils_setting_scene_search_max_tokens">Scene Search: Max Response Tokens</label>
+				<input class="neo-range-input" type="number" id="ils_setting_scene_search_max_tokens" min="1" max="9999999999" step="1" value="4096" title="Maximum response tokens for the AI Scene Search. Reasoning counts against this limit">
+				<label for="ils_setting_scene_search_reasoning">Scene Search: Reasoning Effort</label>
+				<select id="ils_setting_scene_search_reasoning" class="flex1 text_pole" title="Reasoning effort for the AI Scene Search">
+					<option value="auto">Auto</option>
+					<option value="min">Min</option>
+					<option value="low">Low</option>
+					<option value="medium">Medium</option>
+					<option value="high">High</option>
+					<option value="max">Max</option>
+				</select>
+				<label for="ils_setting_codex_search_max_tokens">Codex Search: Max Response Tokens</label>
+				<input class="neo-range-input" type="number" id="ils_setting_codex_search_max_tokens" min="1" max="9999999999" step="1" value="4096" title="Maximum response tokens for the Codex AI search. Reasoning counts against this limit">
+				<label for="ils_setting_codex_search_reasoning">Codex Search: Reasoning Effort</label>
+				<select id="ils_setting_codex_search_reasoning" class="flex1 text_pole" title="Reasoning effort for the Codex AI search">
+					<option value="auto">Auto</option>
+					<option value="min">Min</option>
+					<option value="low">Low</option>
+					<option value="medium">Medium</option>
+					<option value="high">High</option>
+					<option value="max">Max</option>
+				</select>
 				<label for="ils_setting_auto_search_msg_depth">Auto Search: Messages Threshold</label>
 				<input class="neo-range-input" type="number" id="ils_setting_auto_search_msg_depth" min="1" max="9999999999" step="1" value="5" title="'After N Messages' mode: run the AI Scene Search when this many messages have been added since the last search">
 				<label for="ils_setting_auto_search_staleness_depth">Auto Search: Staleness Fallback (0 to disable)</label>
@@ -160,6 +182,17 @@
 				<label for="ils_setting_codex_assistant_profile">Codex AI Assistant Connection Profile</label>
 				<select id="ils_setting_codex_assistant_profile" class="flex1 text_pole" title="Connection Profile used by the Codex AI Assistant. <None> uses the currently active connection">
 					<option value="&lt;None&gt;">&lt;None&gt;</option>
+				</select>
+				<label for="ils_setting_codex_assistant_max_tokens">Codex AI Assistant: Max Response Tokens</label>
+				<input class="neo-range-input" type="number" id="ils_setting_codex_assistant_max_tokens" min="1" max="9999999999" step="1" value="4096" title="Maximum response tokens for the Codex AI Assistant. Reasoning counts against this limit">
+				<label for="ils_setting_codex_assistant_reasoning">Codex AI Assistant: Reasoning Effort</label>
+				<select id="ils_setting_codex_assistant_reasoning" class="flex1 text_pole" title="Reasoning effort for the Codex AI Assistant">
+					<option value="auto">Auto</option>
+					<option value="min">Min</option>
+					<option value="low">Low</option>
+					<option value="medium">Medium</option>
+					<option value="high">High</option>
+					<option value="max">Max</option>
 				</select>
 				<label>Codex AI Assistant: Title Prompt</label>
 				<textarea class="text_pole textarea_compact" id="ils_setting_codex_assistant_title" rows="2" title="Describes how the AI Assistant fills the Title field of a new Codex entry"></textarea>

@@ -446,7 +446,7 @@ export function ApplyCodexSearchSelection(stContext, selections)
 // Performs an assistant generation with the configured side-profile,
 // falling back to the active connection when no profile is configured.
 // Returns the response text; throws on failure.
-async function RunAssistantGeneration(stContext, ilsInstance, ilsSettings, profileName, promptMsg, defaultMaxTokens)
+async function RunAssistantGeneration(stContext, ilsInstance, ilsSettings, profileName, promptMsg)
 {
 	const profileShim = {
 		useDifferentProfile: profileName !== "<None>" && ilsInstance.connProfEnabled,
@@ -479,7 +479,8 @@ async function RunAssistantGeneration(stContext, ilsInstance, ilsSettings, profi
 			if (!profile)
 				throw new Error(`Connection profile '${profileName}' not found.`);
 
-			const maxTokens = (ilsSettings.tokenLimit > 0) ? ilsSettings.tokenLimit : defaultMaxTokens;
+			const maxTokens = (ilsSettings.tokenLimit > 0) ? ilsSettings.tokenLimit : (Number(ilsSettings.codexAssistantMaxTokens) || 4096);
+			const reasoningEffort = ilsSettings.codexAssistantReasoningEffort || "max";
 			const isTextGen = profile.api === "textgenerationwebui";
 			const prompt = isTextGen
 				? promptMsg.map(msg => msg.content).join("\n")
@@ -487,8 +488,7 @@ async function RunAssistantGeneration(stContext, ilsInstance, ilsSettings, profi
 
 			const result = await stContext.ConnectionManagerRequestService.sendRequest(
 				profile.id, prompt, maxTokens, undefined,
-				// Maximum reasoning on all extension requests
-				{ reasoning_effort: "max", include_reasoning: true });
+				{ reasoning_effort: reasoningEffort, include_reasoning: true });
 			responseText = String(result?.content ?? "");
 		}
 		else
@@ -574,7 +574,7 @@ export async function RunCodexAssistant(instruction)
 
 		const contextMessages = CollectVisibleContext(stContext);
 		const currentCodexText = GetCodexInjectionText(stContext);
-		const responseText = await RunAssistantGeneration(stContext, ilsInstance, ilsSettings, ilsSettings.codexAssistantProfileName, MakeCodexAssistantPrompt(contextMessages, currentCodexText, trimmed, ilsSettings), 4096);
+		const responseText = await RunAssistantGeneration(stContext, ilsInstance, ilsSettings, ilsSettings.codexAssistantProfileName, MakeCodexAssistantPrompt(contextMessages, currentCodexText, trimmed, ilsSettings));
 
 		const entryData = ParseCodexAssistantResponse(responseText);
 		if (!entryData)
@@ -1168,7 +1168,7 @@ async function OpenCodexEntryEditorInner(uid, prefill = null)
 
 				const contextMessages = CollectVisibleContext(stContext);
 				const currentCodexText = GetCodexInjectionText(stContext, uid);
-				const responseText = await RunAssistantGeneration(stContext, ilsInstance, ilsSettings, ilsSettings.codexAssistantProfileName, MakeCodexAssistantEditPrompt(entry, contextMessages, currentCodexText, instruction, ilsSettings), 4096);
+				const responseText = await RunAssistantGeneration(stContext, ilsInstance, ilsSettings, ilsSettings.codexAssistantProfileName, MakeCodexAssistantEditPrompt(entry, contextMessages, currentCodexText, instruction, ilsSettings));
 
 				const result = ParseCodexAssistantResponse(responseText);
 				if (!result)

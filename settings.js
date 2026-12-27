@@ -13,9 +13,15 @@ const kDefaultSettings = Object.freeze({
 	searchPrompt: "Undefined",
 	searchProfileName: "<None>",
 	searchMsgDepth: 20,
+	sceneSearchMaxTokens: 4096,
+	sceneSearchReasoningEffort: "max",
+	codexSearchMaxTokens: 4096,
+	codexSearchReasoningEffort: "max",
 	codexSearchPrompt: "Undefined",
 	codexModePrompt: "Undefined",
 	codexAssistantProfileName: "<None>",
+	codexAssistantMaxTokens: 4096,
+	codexAssistantReasoningEffort: "max",
 	codexAssistantTitlePrompt: "Undefined",
 	codexAssistantShortPrompt: "Undefined",
 	codexAssistantDetailedPrompt: "Undefined",
@@ -369,6 +375,33 @@ export async function OnSettingChanged(event)
 				gSettings.searchMsgDepth = Number.isNaN(parsed) ? 20 : Math.max(0, parsed);
 			}
 			break;
+		case "ils_setting_scene_search_max_tokens":
+			{
+				const parsed = parseInt(val, 10);
+				gSettings.sceneSearchMaxTokens = Number.isNaN(parsed) ? 4096 : Math.max(1, parsed);
+			}
+			break;
+		case "ils_setting_scene_search_reasoning":
+			gSettings.sceneSearchReasoningEffort = val;
+			break;
+		case "ils_setting_codex_search_max_tokens":
+			{
+				const parsed = parseInt(val, 10);
+				gSettings.codexSearchMaxTokens = Number.isNaN(parsed) ? 4096 : Math.max(1, parsed);
+			}
+			break;
+		case "ils_setting_codex_search_reasoning":
+			gSettings.codexSearchReasoningEffort = val;
+			break;
+		case "ils_setting_codex_assistant_max_tokens":
+			{
+				const parsed = parseInt(val, 10);
+				gSettings.codexAssistantMaxTokens = Number.isNaN(parsed) ? 4096 : Math.max(1, parsed);
+			}
+			break;
+		case "ils_setting_codex_assistant_reasoning":
+			gSettings.codexAssistantReasoningEffort = val;
+			break;
 		case "ils_setting_auto_search_msg_depth":
 			{
 				const parsed = parseInt(val, 10);
@@ -619,6 +652,12 @@ export async function UpdateSettingsUI()
 	$("#ils_setting_codex_assistant_keywords").val(gSettings.codexAssistantKeywordsPrompt);
 	$("#ils_setting_codex_assistant_abstract").val(gSettings.codexAssistantAbstractPrompt);
 	$("#ils_setting_search_msg_depth").val(gSettings.searchMsgDepth);
+	$("#ils_setting_scene_search_max_tokens").val(gSettings.sceneSearchMaxTokens);
+	$("#ils_setting_scene_search_reasoning").val(gSettings.sceneSearchReasoningEffort);
+	$("#ils_setting_codex_search_max_tokens").val(gSettings.codexSearchMaxTokens);
+	$("#ils_setting_codex_search_reasoning").val(gSettings.codexSearchReasoningEffort);
+	$("#ils_setting_codex_assistant_max_tokens").val(gSettings.codexAssistantMaxTokens);
+	$("#ils_setting_codex_assistant_reasoning").val(gSettings.codexAssistantReasoningEffort);
 	$("#ils_setting_auto_search_msg_depth").val(gSettings.autoSearchMessageDepth);
 	$("#ils_setting_auto_search_staleness_depth").val(gSettings.autoSearchStalenessDepth);
 	$("#ils_setting_phi").val(gSettings.postHistoryInstructions);
@@ -920,6 +959,12 @@ export function SetupOnSettingChangeEvents()
 	$("#ils_setting_codex_assistant_abstract").on("input", Debounce(OnSettingChanged, 500));
 	$("#ils_setting_search_profile").on("input", OnSettingChanged);
 	$("#ils_setting_search_msg_depth").on("input", OnSettingChanged);
+	$("#ils_setting_scene_search_max_tokens").on("input", OnSettingChanged);
+	$("#ils_setting_scene_search_reasoning").on("change", OnSettingChanged);
+	$("#ils_setting_codex_search_max_tokens").on("input", OnSettingChanged);
+	$("#ils_setting_codex_search_reasoning").on("change", OnSettingChanged);
+	$("#ils_setting_codex_assistant_max_tokens").on("input", OnSettingChanged);
+	$("#ils_setting_codex_assistant_reasoning").on("change", OnSettingChanged);
 	$("#ils_setting_auto_search_msg_depth").on("input", OnSettingChanged);
 	$("#ils_setting_auto_search_staleness_depth").on("input", OnSettingChanged);
 	$("#ils_setting_phi").on("input", Debounce(OnSettingChanged, 500));
