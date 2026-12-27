@@ -723,7 +723,8 @@ So instead python scirpt generates equivalent style that can be used instead, th
 	flex: 0 0 auto;
 }
 
-#codex_add_btn {
+/* The search button expands to use any remaining horizontal space */
+#codex_search_btn {
 	flex: 1 1 auto;
 	min-width: 0;
 }

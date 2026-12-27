@@ -473,12 +473,17 @@ function CollectVisibleContext(stContext)
 // Discard creates nothing.
 export async function RunCodexAssistant(instruction)
 {
-	if (IsOperationLockEngaged())
-		return;
-
 	const trimmed = String(instruction ?? "").trim();
 	if (trimmed === "")
 		return;
+
+	if (IsOperationLockEngaged())
+	{
+		ShowWarning("Codex AI Assistant: another operation is in progress. Try again when it finishes.");
+		return;
+	}
+
+	console.info("[ILS] Codex AI Assistant: composing entry for instruction:", trimmed);
 
 	const stContext = SillyTavern.getContext();
 	const ilsSettings = GetCurrentSettings();
@@ -487,8 +492,14 @@ export async function RunCodexAssistant(instruction)
 	ilsInstance.operationLock = true;
 	stContext.deactivateSendButtons();
 
+	// Composing over the full visible context can take a while: keep the
+	// user informed
+	let progressToast = null;
+
 	try
 	{
+		progressToast = toastr.info("[ILS] Codex AI Assistant: composing entry...", "", { timeOut: 0, extendedTimeOut: 0 });
+
 		const contextMessages = CollectVisibleContext(stContext);
 		const currentCodexText = GetCodexInjectionText(stContext);
 
@@ -508,7 +519,7 @@ export async function RunCodexAssistant(instruction)
 		{
 			profileSwap = await SwapToSummaryProfile(stContext, ilsInstance, profileShim);
 			if (!profileSwap.success)
-				throw null; // Error already shown by the swap helper
+				throw new Error("Failed to swap to the assistant connection profile. Generation aborted.");
 		}
 
 		let entryData = null;
@@ -555,6 +566,7 @@ export async function RunCodexAssistant(instruction)
 				await SwapBackFromSummaryProfile(stContext, profileSwap, profileShim);
 		}
 
+		toastr.clear(progressToast);
 		toastr.success("[ILS] Codex entry composed. Review it and Save to create it.");
 		await OpenCodexEntryEditor(null, entryData);
 	}
@@ -597,14 +609,8 @@ export function InjectCodexPanel()
 		</div>
 		<div id="codex_panel_scroll" class="scrollableInner"></div>
 		<div class="codex_panel_bottom">
-			<div id="codex_add_btn" class="menu_button menu_button_icon interactable" title="Create a new Codex entry manually">
-				<i class="fa-solid fa-plus"></i>
-				<span>New Entry</span>
-			</div>
-			<div id="codex_assistant_btn" class="menu_button menu_button_icon interactable" title="Create a new Codex entry with AI assistance">
-				<i class="fa-solid fa-wand-magic-sparkles"></i>
-				<span>AI Assistant</span>
-			</div>
+			<div id="codex_add_btn" class="menu_button menu_button_icon interactable fa-solid fa-plus" title="Create a new Codex entry manually"></div>
+			<div id="codex_assistant_btn" class="menu_button menu_button_icon interactable fa-solid fa-wand-magic-sparkles" title="Create a new Codex entry with AI assistance"></div>
 			<div id="codex_search_btn" class="menu_button menu_button_icon interactable" title="Ask the LLM which entries are relevant to the current moment and which description to inject">
 				<i class="fa-solid fa-magnifying-glass"></i>
 				<span>Find Relevant Entries</span>
