@@ -41,6 +41,7 @@ import
 import
 {
 	MakeCodexAssistantPrompt,
+	MakeCodexAssistantEditPrompt,
 	ParseCodexAssistantResponse,
 	StartGenerate,
 	FinishGenerate,
@@ -343,11 +344,12 @@ function SlugifyTag(title)
 // Composes the text of all entries selected for injection. Each entry is
 // enclosed in a tag derived from its title; entries belonging to a folder
 // are additionally wrapped in a folder tag (folders alphabetical first),
-// and the whole set is wrapped in a <codex> block.
-function GetCodexInjectionText(stContext)
+// and the whole set is wrapped in a <codex> block. `excludeUid` removes one
+// entry from the composition (used when that entry is sent for editing).
+function GetCodexInjectionText(stContext, excludeUid = null)
 {
 	const allEntries = GetCodexEntries(stContext);
-	const entries = allEntries.filter(entry => entry.mode !== "none");
+	const entries = allEntries.filter(entry => entry.mode !== "none" && entry.uid !== excludeUid);
 	const folders = [...GetCodexFolders(stContext)].sort((a, b) => a.localeCompare(b));
 
 	const usedTags = new Set();
@@ -441,6 +443,71 @@ export function ApplyCodexSearchSelection(stContext, selections)
 // Codex AI Assistant
 // =========================
 
+// Performs an assistant generation with the configured side-profile,
+// falling back to the active connection when no profile is configured.
+// Returns the response text; throws on failure.
+async function RunAssistantGeneration(stContext, ilsInstance, ilsSettings, profileName, promptMsg, defaultMaxTokens)
+{
+	const profileShim = {
+		useDifferentProfile: profileName !== "<None>" && ilsInstance.connProfEnabled,
+		profileName,
+		useDifferentApiPreset: false,
+		apiPresets: {},
+	};
+
+	const useService = (profileName !== "<None>")
+		&& ilsInstance.connProfEnabled
+		&& !!stContext.ConnectionManagerRequestService;
+
+	let profileSwap = null;
+	if (!useService)
+	{
+		profileSwap = await SwapToSummaryProfile(stContext, ilsInstance, profileShim);
+		if (!profileSwap.success)
+			throw new Error("Failed to swap to the connection profile. Generation aborted.");
+	}
+
+	try
+	{
+		let responseText = "";
+		let isOk = true;
+
+		if (useService)
+		{
+			const profiles = stContext.extensionSettings?.connectionManager?.profiles ?? [];
+			const profile = profiles.find(p => p.name === profileName);
+			if (!profile)
+				throw new Error(`Connection profile '${profileName}' not found.`);
+
+			const maxTokens = (ilsSettings.tokenLimit > 0) ? ilsSettings.tokenLimit : defaultMaxTokens;
+			const isTextGen = profile.api === "textgenerationwebui";
+			const prompt = isTextGen
+				? promptMsg.map(msg => msg.content).join("\n")
+				: promptMsg;
+
+			const result = await stContext.ConnectionManagerRequestService.sendRequest(profile.id, prompt, maxTokens);
+			responseText = String(result?.content ?? "");
+		}
+		else
+		{
+			const genStart = await StartGenerate(stContext, promptMsg, 0);
+			const genResponse = await FinishGenerate(stContext, genStart);
+			responseText = genResponse.mainMsg;
+			isOk = genResponse.isOk;
+		}
+
+		if (!isOk)
+			throw new Error("Failed to get a response from the LLM.");
+
+		return responseText;
+	}
+	finally
+	{
+		if (profileSwap)
+			await SwapBackFromSummaryProfile(stContext, profileSwap, profileShim);
+	}
+}
+
 // Collects ALL visible chat content (hidden messages skipped): normal
 // messages as-is, scenes as header + body. The user curates visibility, so
 // no depth cap applies.
@@ -504,71 +571,14 @@ export async function RunCodexAssistant(instruction)
 
 		const contextMessages = CollectVisibleContext(stContext);
 		const currentCodexText = GetCodexInjectionText(stContext);
+		const responseText = await RunAssistantGeneration(stContext, ilsInstance, ilsSettings, ilsSettings.codexAssistantProfileName, MakeCodexAssistantPrompt(contextMessages, currentCodexText, trimmed, ilsSettings), 2048);
 
-		const profileShim = {
-			useDifferentProfile: ilsSettings.codexAssistantProfileName !== "<None>" && ilsInstance.connProfEnabled,
-			profileName: ilsSettings.codexAssistantProfileName,
-			useDifferentApiPreset: false,
-			apiPresets: {},
-		};
-
-		const useService = (ilsSettings.codexAssistantProfileName !== "<None>")
-			&& ilsInstance.connProfEnabled
-			&& !!stContext.ConnectionManagerRequestService;
-
-		let profileSwap = null;
-		if (!useService)
-		{
-			profileSwap = await SwapToSummaryProfile(stContext, ilsInstance, profileShim);
-			if (!profileSwap.success)
-				throw new Error("Failed to swap to the assistant connection profile. Generation aborted.");
-		}
-
-		let entryData = null;
-		try
-		{
-			const promptMsg = MakeCodexAssistantPrompt(contextMessages, currentCodexText, trimmed, ilsSettings);
-			let responseText = "";
-			let isOk = true;
-
-			if (useService)
-			{
-				const profiles = stContext.extensionSettings?.connectionManager?.profiles ?? [];
-				const profile = profiles.find(p => p.name === ilsSettings.codexAssistantProfileName);
-				if (!profile)
-					throw new Error(`Connection profile '${ilsSettings.codexAssistantProfileName}' not found.`);
-
-				const maxTokens = (ilsSettings.tokenLimit > 0) ? ilsSettings.tokenLimit : 2048;
-				const isTextGen = profile.api === "textgenerationwebui";
-				const prompt = isTextGen
-					? promptMsg.map(msg => msg.content).join("\n")
-					: promptMsg;
-
-				const result = await stContext.ConnectionManagerRequestService.sendRequest(profile.id, prompt, maxTokens);
-				responseText = String(result?.content ?? "");
-			}
-			else
-			{
-				const genStart = await StartGenerate(stContext, promptMsg, ilsSettings.tokenLimit);
-				const genResponse = await FinishGenerate(stContext, genStart);
-				responseText = genResponse.mainMsg;
-				isOk = genResponse.isOk;
-			}
-
-			if (!isOk)
-				throw new Error("Failed to get a response from the LLM.");
-
-			entryData = ParseCodexAssistantResponse(responseText);
-			if (!entryData)
-				throw new Error("Could not parse the entry fields from the LLM response.");
-		}
-		finally
-		{
-			if (profileSwap)
-				await SwapBackFromSummaryProfile(stContext, profileSwap, profileShim);
-		}
+		const entryData = ParseCodexAssistantResponse(responseText);
+		if (!entryData)
+			throw new Error("Could not parse the entry fields from the LLM response.");
 
 		toastr.clear(progressToast);
+		progressToast = null;
 		toastr.success("[ILS] Codex entry composed. Review it and Save to create it.");
 		await OpenCodexEntryEditor(null, entryData);
 	}
@@ -579,6 +589,9 @@ export async function RunCodexAssistant(instruction)
 	}
 	finally
 	{
+		if (progressToast)
+			toastr.clear(progressToast);
+
 		stContext.activateSendButtons();
 		ilsInstance.operationLock = false;
 	}
@@ -1093,6 +1106,96 @@ async function OpenCodexEntryEditorInner(uid, prefill = null)
 		folderSelect.appendChild(new Option(folder, folder));
 	form.appendChild(folderLabel);
 	form.appendChild(folderSelect);
+
+	// AI Edit (existing entries only): composes updated fields into the
+	// editor inputs; nothing is saved until the user clicks Save
+	if (uid !== null && entry)
+	{
+		const aiRow = document.createElement("div");
+		aiRow.className = "codex_edit_ai_row";
+
+		const aiBtn = document.createElement("div");
+		aiBtn.className = "menu_button menu_button_icon interactable fa-solid fa-wand-magic-sparkles";
+		aiBtn.title = "Edit this entry with AI assistance";
+		aiRow.appendChild(aiBtn);
+
+		const aiArea = document.createElement("div");
+		aiArea.className = "codex_edit_ai_area";
+		aiArea.style.display = "none";
+
+		const aiInput = document.createElement("textarea");
+		aiInput.className = "text_pole textarea_compact";
+		aiInput.rows = 2;
+		aiInput.placeholder = "Describe the changes to apply to this entry...";
+		aiInput.style.width = "100%";
+		aiInput.style.resize = "vertical";
+
+		const aiConfirm = document.createElement("div");
+		aiConfirm.className = "menu_button interactable fa-solid fa-check";
+		aiConfirm.title = "Apply";
+
+		aiArea.appendChild(aiInput);
+		aiArea.appendChild(aiConfirm);
+		form.appendChild(aiRow);
+		form.appendChild(aiArea);
+
+		aiBtn.addEventListener("click", () =>
+		{
+			aiArea.style.display = (aiArea.style.display === "none") ? "flex" : "none";
+			if (aiArea.style.display !== "none")
+				aiInput.focus();
+		});
+
+		aiConfirm.addEventListener("click", async () =>
+		{
+			const instruction = String(aiInput.value ?? "").trim();
+			if (instruction === "" || IsOperationLockEngaged())
+				return;
+
+			aiConfirm.classList.remove("fa-check");
+			aiConfirm.classList.add("fa-spinner", "fa-spin");
+
+			const progressToast = toastr.info("[ILS] Codex AI Assistant: editing entry...", "", { timeOut: 0, extendedTimeOut: 0 });
+
+			try
+			{
+				const ilsSettings = GetCurrentSettings();
+				const ilsInstance = GetILSInstance();
+				ilsInstance.operationLock = true;
+
+				const contextMessages = CollectVisibleContext(stContext);
+				const currentCodexText = GetCodexInjectionText(stContext, uid);
+				const responseText = await RunAssistantGeneration(stContext, ilsInstance, ilsSettings, ilsSettings.codexAssistantProfileName, MakeCodexAssistantEditPrompt(entry, contextMessages, currentCodexText, instruction, ilsSettings), 2048);
+
+				const result = ParseCodexAssistantResponse(responseText);
+				if (!result)
+					throw new Error("Could not parse the entry fields from the LLM response.");
+
+				// Apply to the editor inputs only; nothing is saved until the
+				// user clicks Save. Empty results keep the current value.
+				if (result.title) titleInput.value = result.title;
+				if (result.short) shortInput.value = result.short;
+				if (result.detailed) detailedInput.value = result.detailed;
+				if (result.keywords) keywordsInput.value = result.keywords;
+				if (result.abstract) abstractInput.value = result.abstract;
+
+				toastr.success("[ILS] Entry updated in the editor. Review it and Save to keep the changes.");
+				aiArea.style.display = "none";
+				aiInput.value = "";
+			}
+			catch (e)
+			{
+				ShowError("Codex AI Assistant failed.", e);
+			}
+			finally
+			{
+				GetILSInstance().operationLock = false;
+				aiConfirm.classList.add("fa-check");
+				aiConfirm.classList.remove("fa-spinner", "fa-spin");
+				toastr.clear(progressToast);
+			}
+		});
+	}
 
 	if (entry)
 	{

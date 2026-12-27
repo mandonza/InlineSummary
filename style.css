@@ -735,3 +735,23 @@ So instead python scirpt generates equivalent style that can be used instead, th
 	gap: 8px;
 	text-align: left;
 }
+
+.codex_edit_ai_row {
+	display: flex;
+	justify-content: flex-end;
+}
+
+.codex_edit_ai_area {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	padding: 6px;
+	border: 1px solid var(--SmartThemeBorderColor);
+	border-radius: 5px;
+	background-color: var(--black30a);
+}
+
+.codex_edit_ai_area .menu_button {
+	align-self: flex-end;
+	padding: 2px 6px;
+}

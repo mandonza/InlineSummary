@@ -478,6 +478,54 @@ export function ParseCodexAssistantResponse(rawText)
 	return null;
 }
 
+// Composes the codex assistant prompt for EDITING an existing entry.
+// `entry` is the full entry object (all fields); the caller is responsible
+// for excluding it from `currentCodexText` to avoid duplication.
+export function MakeCodexAssistantEditPrompt(entry, contextMessages, currentCodexText, instruction, ilsSettings)
+{
+	const parts = [];
+
+	parts.push("You will be given an existing Codex entry of a roleplay or story to EDIT, the recent chat of that story, the Codex entries that are currently active in it, and an instruction describing the changes to apply.");
+	parts.push("Your task is to apply the instruction to the entry, updating its fields. Return ALL five fields: carry over any unchanged content verbatim, and base all changes on the instruction and the chat context.");
+
+	const fieldLines = ["title", "short", "detailed", "keywords", "abstract"]
+		.map(field => `"${field.charAt(0).toUpperCase() + field.slice(1)}": ` + GetCodexAssistantFieldDescription(field, ilsSettings))
+		.join("\n");
+	parts.push("Field composition guidance:\n" + fieldLines);
+
+	// The entry being edited, every field
+	parts.push([
+		"<Entry_To_Edit>",
+		"Title: " + (entry.title ?? ""),
+		"Short: " + (entry.short ?? ""),
+		"Detailed: " + (entry.detailed ?? ""),
+		"Keywords: " + (entry.keywords ?? ""),
+		"Abstract: " + (entry.abstract ?? ""),
+		"</Entry_To_Edit>",
+	].join("\n"));
+
+	// Recent chat context
+	let contextText = "";
+	for (const msg of contextMessages)
+		contextText += msg.content + "\n";
+
+	parts.push("<Chat_Context>\n" + contextText.trim() + "\n</Chat_Context>");
+
+	// Currently injected entries for consistency
+	parts.push("<Current_Codex>\n" + (currentCodexText.trim() !== "" ? currentCodexText.trim() : "(no entries currently injected)") + "\n</Current_Codex>");
+
+	// User instruction
+	parts.push("<Instruction>\n" + instruction.trim() + "\n</Instruction>");
+
+	// App-locked structure instruction
+	parts.push(BuildCodexAssistantStructureInstruction(ilsSettings));
+
+	return AppendPostHistoryInstructions([{
+		content: parts.join("\n\n"),
+		role: "user",
+	}], ilsSettings);
+}
+
 // =========================
 // Codex AI Search
 // =========================

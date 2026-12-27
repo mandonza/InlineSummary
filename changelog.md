@@ -1,5 +1,8 @@
 # Full Changelog
 
+#### v1.8.0
+Added **AI editing for existing Codex entries**: the entry editor now has an AI Assist button that expands an instruction input. The assistant receives the complete entry (all five fields, not just the injected description), the visible chat context and the currently injected entries — with the edited entry excluded from that block to avoid duplication — and refreshes the editor fields with its proposal. Nothing is saved until you click Save; Discard reverts to the pre-edit state. Uses the Codex AI Assistant connection profile and field prompts.
+
 #### v1.7.1
 Added the **Codex AI Assistant**: a new panel button that opens a small input where you describe the entry you want (e.g. "create an entry for the new character named X"). The assistant analyzes all visible chat content plus the currently injected Codex entries and composes the new entry, which opens pre-filled in the entry editor — Save creates it, Discard keeps nothing. Uses its own selectable Connection Profile (extension settings) and five new prompt settings describing how each entry field (Title, Short, Detailed, Keywords, Abstract) should be composed. The entry is always created unfoldered and unselected.
 
