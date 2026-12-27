@@ -5,5 +5,10 @@
 	"defaultKeywordsPrompt": "A comma-separated list of distinctive keywords this scene can be found by later: proper names, unique objects, locations, titles, epithets. Use rare or name-like words only, never common words. Maximum 10 keywords.",
 	"defaultSearchPrompt": "Select the scenes most relevant to the current moment of the story. Prioritize scenes that are directly referenced by, or have an ongoing influence on, the recent events.",
 	"defaultCodexSearchPrompt": "Select the entries most relevant to the current moment of the story. Prioritize entries directly involved in, or clearly useful as background for, the recent events.",
-	"defaultCodexModePrompt": "Use the detailed description for entries the current scene directly involves. Use the short description for entries that are only referenced in passing or serve as background."
+	"defaultCodexModePrompt": "Use the detailed description for entries the current scene directly involves. Use the short description for entries that are only referenced in passing or serve as background.",
+	"defaultCodexAssistantTitlePrompt": "A short, clear title identifying the entry: a character name, place, object or concept.",
+	"defaultCodexAssistantShortPrompt": "One to three sentences summarizing the entry, for quick reference.",
+	"defaultCodexAssistantDetailedPrompt": "A thorough description of the entry with all relevant details, context and relationships found in the chat, as long as needed.",
+	"defaultCodexAssistantKeywordsPrompt": "A comma-separated list of distinctive keywords: proper names, unique objects, locations, titles, epithets. Use rare or name-like words only, never common words. Maximum 10 keywords.",
+	"defaultCodexAssistantAbstractPrompt": "One succinct sentence describing what this entry contains and when it becomes relevant, maximum 25 words."
 }

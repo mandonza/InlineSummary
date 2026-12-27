@@ -29,6 +29,21 @@ import
 	SetupAutoModeButton,
 } from './auto-button.js';
 
+import
+{
+	HasOriginalMessages,
+	SwapToSummaryProfile,
+	SwapBackFromSummaryProfile,
+} from './index.js';
+
+import
+{
+	MakeCodexAssistantPrompt,
+	ParseCodexAssistantResponse,
+	StartGenerate,
+	FinishGenerate,
+} from './generate.js';
+
 import { promptManager } from '../../../openai.js';
 
 // =========================
@@ -421,6 +436,141 @@ export function ApplyCodexSearchSelection(stContext, selections)
 }
 
 // =========================
+// Codex AI Assistant
+// =========================
+
+// Collects ALL visible chat content (hidden messages skipped): normal
+// messages as-is, scenes as header + body. The user curates visibility, so
+// no depth cap applies.
+function CollectVisibleContext(stContext)
+{
+	const contextMessages = [];
+	for (let i = 0; i < stContext.chat.length; ++i)
+	{
+		const msg = stContext.chat[i];
+		if (msg.is_system || !msg.mes || msg.mes.trim() === "")
+			continue;
+
+		let text;
+		if (HasOriginalMessages(msg))
+		{
+			const { header, body } = SplitSceneMes(msg.mes);
+			text = (header !== "" ? header + "\n" : "") + body;
+		}
+		else
+		{
+			text = msg.mes;
+		}
+
+		contextMessages.unshift({ content: text.trim(), role: msg.is_user ? "user" : "assistant" });
+	}
+
+	return contextMessages;
+}
+
+// Creates a new Codex entry with AI assistance from a user instruction.
+// On success the entry editor opens pre-filled: Save creates the entry,
+// Discard creates nothing.
+export async function RunCodexAssistant(instruction)
+{
+	if (IsOperationLockEngaged())
+		return;
+
+	const trimmed = String(instruction ?? "").trim();
+	if (trimmed === "")
+		return;
+
+	const stContext = SillyTavern.getContext();
+	const ilsSettings = GetCurrentSettings();
+	const ilsInstance = GetILSInstance();
+
+	ilsInstance.operationLock = true;
+	stContext.deactivateSendButtons();
+
+	try
+	{
+		const contextMessages = CollectVisibleContext(stContext);
+		const currentCodexText = GetCodexInjectionText(stContext);
+
+		const profileShim = {
+			useDifferentProfile: ilsSettings.codexAssistantProfileName !== "<None>" && ilsInstance.connProfEnabled,
+			profileName: ilsSettings.codexAssistantProfileName,
+			useDifferentApiPreset: false,
+			apiPresets: {},
+		};
+
+		const useService = (ilsSettings.codexAssistantProfileName !== "<None>")
+			&& ilsInstance.connProfEnabled
+			&& !!stContext.ConnectionManagerRequestService;
+
+		let profileSwap = null;
+		if (!useService)
+		{
+			profileSwap = await SwapToSummaryProfile(stContext, ilsInstance, profileShim);
+			if (!profileSwap.success)
+				throw null; // Error already shown by the swap helper
+		}
+
+		let entryData = null;
+		try
+		{
+			const promptMsg = MakeCodexAssistantPrompt(contextMessages, currentCodexText, trimmed, ilsSettings);
+			let responseText = "";
+			let isOk = true;
+
+			if (useService)
+			{
+				const profiles = stContext.extensionSettings?.connectionManager?.profiles ?? [];
+				const profile = profiles.find(p => p.name === ilsSettings.codexAssistantProfileName);
+				if (!profile)
+					throw new Error(`Connection profile '${ilsSettings.codexAssistantProfileName}' not found.`);
+
+				const maxTokens = (ilsSettings.tokenLimit > 0) ? ilsSettings.tokenLimit : 2048;
+				const isTextGen = profile.api === "textgenerationwebui";
+				const prompt = isTextGen
+					? promptMsg.map(msg => msg.content).join("\n")
+					: promptMsg;
+
+				const result = await stContext.ConnectionManagerRequestService.sendRequest(profile.id, prompt, maxTokens);
+				responseText = String(result?.content ?? "");
+			}
+			else
+			{
+				const genStart = await StartGenerate(stContext, promptMsg, ilsSettings.tokenLimit);
+				const genResponse = await FinishGenerate(stContext, genStart);
+				responseText = genResponse.mainMsg;
+				isOk = genResponse.isOk;
+			}
+
+			if (!isOk)
+				throw new Error("Failed to get a response from the LLM.");
+
+			entryData = ParseCodexAssistantResponse(responseText);
+			if (!entryData)
+				throw new Error("Could not parse the entry fields from the LLM response.");
+		}
+		finally
+		{
+			if (profileSwap)
+				await SwapBackFromSummaryProfile(stContext, profileSwap, profileShim);
+		}
+
+		toastr.success("[ILS] Codex entry composed. Review it and Save to create it.");
+		await OpenCodexEntryEditor(null, entryData);
+	}
+	catch (e)
+	{
+		if (e)
+			ShowError("Codex AI Assistant failed.", e);
+	}
+	finally
+	{
+		stContext.activateSendButtons();
+		ilsInstance.operationLock = false;
+	}
+}
+
+// =========================
 // Codex Drawer
 // =========================
 
@@ -447,9 +597,13 @@ export function InjectCodexPanel()
 		</div>
 		<div id="codex_panel_scroll" class="scrollableInner"></div>
 		<div class="codex_panel_bottom">
-			<div id="codex_add_btn" class="menu_button menu_button_icon interactable" title="Create a new Codex entry">
+			<div id="codex_add_btn" class="menu_button menu_button_icon interactable" title="Create a new Codex entry manually">
 				<i class="fa-solid fa-plus"></i>
-				<span>Add new entry</span>
+				<span>New Entry</span>
+			</div>
+			<div id="codex_assistant_btn" class="menu_button menu_button_icon interactable" title="Create a new Codex entry with AI assistance">
+				<i class="fa-solid fa-wand-magic-sparkles"></i>
+				<span>AI Assistant</span>
 			</div>
 			<div id="codex_search_btn" class="menu_button menu_button_icon interactable" title="Ask the LLM which entries are relevant to the current moment and which description to inject">
 				<i class="fa-solid fa-magnifying-glass"></i>
@@ -469,6 +623,18 @@ export function InjectCodexPanel()
 
 	document.body.appendChild(drawer);
 
+	// AI Assistant inline input area, inserted above the bottom buttons
+	const assistantArea = document.createElement("div");
+	assistantArea.id = "codex_assistant_area";
+	assistantArea.style.display = "none";
+	assistantArea.innerHTML = `
+		<textarea id="codex_assistant_input" class="text_pole textarea_compact" rows="3" placeholder="Describe the entry you want to create..."></textarea>
+		<div class="codex_assistant_buttons">
+			<div id="codex_assistant_confirm" class="menu_button interactable fa-solid fa-check" title="Create entry with AI assistance"></div>
+			<div id="codex_assistant_cancel" class="menu_button interactable fa-solid fa-xmark" title="Cancel"></div>
+		</div>`;
+	drawer.insertBefore(assistantArea, drawer.querySelector(".codex_panel_bottom"));
+
 	// The Codex drawer has no top bar button of its own: it is opened and
 	// closed together with the Scene Index panel (see SyncDrawersFromScene).
 	$('#codex_panel_pin').on('click', function()
@@ -478,6 +644,28 @@ export function InjectCodexPanel()
 	});
 
 	$('#codex_add_btn').on('click', () => OpenCodexEntryEditor(null));
+	$('#codex_assistant_btn').on('click', function()
+	{
+		const area = $('#codex_assistant_area');
+		area.toggle();
+		if (area.is(':visible'))
+			$('#codex_assistant_input').trigger('focus');
+	});
+	$('#codex_assistant_cancel').on('click', function()
+	{
+		$('#codex_assistant_area').hide();
+		$('#codex_assistant_input').val('');
+	});
+	$('#codex_assistant_confirm').on('click', async function()
+	{
+		const instruction = String($('#codex_assistant_input').val() ?? "").trim();
+		if (instruction === "")
+			return;
+
+		$('#codex_assistant_area').hide();
+		$('#codex_assistant_input').val('');
+		await RunCodexAssistant(instruction);
+	});
 	$('#codex_folder_btn').on('click', async () =>
 	{
 		const { Popup } = await import('../../../../scripts/popup.js');
@@ -831,11 +1019,11 @@ async function UpdateCodexTotal(stContext)
 // Codex Entry Editor
 // =========================
 
-async function OpenCodexEntryEditor(uid)
+async function OpenCodexEntryEditor(uid, prefill = null)
 {
 	try
 	{
-		await OpenCodexEntryEditorInner(uid);
+		await OpenCodexEntryEditorInner(uid, prefill);
 	}
 	catch (e)
 	{
@@ -843,7 +1031,7 @@ async function OpenCodexEntryEditor(uid)
 	}
 }
 
-async function OpenCodexEntryEditorInner(uid)
+async function OpenCodexEntryEditorInner(uid, prefill = null)
 {
 	const stContext = SillyTavern.getContext();
 	const entry = (uid !== null) ? GetCodexEntry(stContext, uid) : null;
@@ -906,6 +1094,15 @@ async function OpenCodexEntryEditorInner(uid)
 		keywordsInput.value = entry.keywords;
 		abstractInput.value = entry.abstract;
 		folderSelect.value = knownFolderOf(stContext, entry.folder ?? "");
+	}
+	else if (prefill)
+	{
+		// AI-composed entry under review: Save creates it, Discard keeps nothing
+		titleInput.value = prefill.title ?? "";
+		shortInput.value = prefill.short ?? "";
+		detailedInput.value = prefill.detailed ?? "";
+		keywordsInput.value = prefill.keywords ?? "";
+		abstractInput.value = prefill.abstract ?? "";
 	}
 
 	const result = await callGenericPopup(form, POPUP_TYPE.CONFIRM, "", {

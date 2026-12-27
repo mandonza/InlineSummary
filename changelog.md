@@ -1,5 +1,8 @@
 # Full Changelog
 
+#### v1.7.1
+Added the **Codex AI Assistant**: a new panel button that opens a small input where you describe the entry you want (e.g. "create an entry for the new character named X"). The assistant analyzes all visible chat content plus the currently injected Codex entries and composes the new entry, which opens pre-filled in the entry editor — Save creates it, Discard keeps nothing. Uses its own selectable Connection Profile (extension settings) and five new prompt settings describing how each entry field (Title, Short, Detailed, Keywords, Abstract) should be composed. The entry is always created unfoldered and unselected.
+
 #### v1.7.0
 Added **folders** to the Codex panel: create named folders (folder button in the panel toolbar), assign entries through the entry editor's Folder selector, and re-order entries with up/down arrows on the left side of each row. Folders sit alphabetically on top of the list, each with a collapse caret, entry count, rename and delete buttons (deleting a folder keeps its entries, they become unfoldered).<br>
 Folder structure carries into the injection: entries inside a folder are wrapped in a folder tag derived from its name (e.g. `<characters>`), unfoldered entries remain directly inside `<codex>`.

@@ -677,13 +677,39 @@ So instead python scirpt generates equivalent style that can be used instead, th
 
 .codex_panel_bottom {
 	display: flex;
-	flex-wrap: nowrap;
+	flex-wrap: wrap;
 	align-items: stretch;
 	gap: 4px;
 	margin-top: 6px;
 	position: relative;
 	flex: 0 0 auto;
 	width: 100%;
+}
+
+#codex_assistant_area {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	margin-bottom: 6px;
+	padding: 6px;
+	border: 1px solid var(--SmartThemeBorderColor);
+	border-radius: 5px;
+	background-color: var(--black30a);
+	flex: 0 0 auto;
+}
+
+#codex_assistant_input {
+	width: 100%;
+	resize: vertical;
+}
+
+.codex_assistant_buttons {
+	display: flex;
+	gap: 4px;
+}
+
+.codex_assistant_buttons .menu_button {
+	padding: 2px 6px;
 }
 
 .codex_panel_bottom .menu_button {

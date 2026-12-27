@@ -15,6 +15,12 @@ const kDefaultSettings = Object.freeze({
 	searchMsgDepth: 20,
 	codexSearchPrompt: "Undefined",
 	codexModePrompt: "Undefined",
+	codexAssistantProfileName: "<None>",
+	codexAssistantTitlePrompt: "Undefined",
+	codexAssistantShortPrompt: "Undefined",
+	codexAssistantDetailedPrompt: "Undefined",
+	codexAssistantKeywordsPrompt: "Undefined",
+	codexAssistantAbstractPrompt: "Undefined",
 	autoSearchMode: "off",
 	autoSearchMessageDepth: 5,
 	autoSearchStalenessDepth: 5,
@@ -196,6 +202,26 @@ export async function LoadSettings(stContext, index)
 				activeSettings.codexModePrompt = defaultsJson.defaultCodexModePrompt;
 				break;
 
+			case "codexAssistantTitlePrompt":
+				activeSettings.codexAssistantTitlePrompt = defaultsJson.defaultCodexAssistantTitlePrompt;
+				break;
+
+			case "codexAssistantShortPrompt":
+				activeSettings.codexAssistantShortPrompt = defaultsJson.defaultCodexAssistantShortPrompt;
+				break;
+
+			case "codexAssistantDetailedPrompt":
+				activeSettings.codexAssistantDetailedPrompt = defaultsJson.defaultCodexAssistantDetailedPrompt;
+				break;
+
+			case "codexAssistantKeywordsPrompt":
+				activeSettings.codexAssistantKeywordsPrompt = defaultsJson.defaultCodexAssistantKeywordsPrompt;
+				break;
+
+			case "codexAssistantAbstractPrompt":
+				activeSettings.codexAssistantAbstractPrompt = defaultsJson.defaultCodexAssistantAbstractPrompt;
+				break;
+
 			default:
 				activeSettings[settingKey] = kDefaultSettings[settingKey];
 				break;
@@ -315,6 +341,24 @@ export async function OnSettingChanged(event)
 			break;
 		case "ils_setting_codex_mode_prompt":
 			gSettings.codexModePrompt = val;
+			break;
+		case "ils_setting_codex_assistant_profile":
+			gSettings.codexAssistantProfileName = val;
+			break;
+		case "ils_setting_codex_assistant_title":
+			gSettings.codexAssistantTitlePrompt = val;
+			break;
+		case "ils_setting_codex_assistant_short":
+			gSettings.codexAssistantShortPrompt = val;
+			break;
+		case "ils_setting_codex_assistant_detailed":
+			gSettings.codexAssistantDetailedPrompt = val;
+			break;
+		case "ils_setting_codex_assistant_keywords":
+			gSettings.codexAssistantKeywordsPrompt = val;
+			break;
+		case "ils_setting_codex_assistant_abstract":
+			gSettings.codexAssistantAbstractPrompt = val;
 			break;
 		case "ils_setting_search_profile":
 			gSettings.searchProfileName = val;
@@ -568,6 +612,12 @@ export async function UpdateSettingsUI()
 	$("#ils_setting_search_prompt").val(gSettings.searchPrompt);
 	$("#ils_setting_codex_search_prompt").val(gSettings.codexSearchPrompt);
 	$("#ils_setting_codex_mode_prompt").val(gSettings.codexModePrompt);
+	$("#ils_setting_codex_assistant_profile").val(gSettings.codexAssistantProfileName);
+	$("#ils_setting_codex_assistant_title").val(gSettings.codexAssistantTitlePrompt);
+	$("#ils_setting_codex_assistant_short").val(gSettings.codexAssistantShortPrompt);
+	$("#ils_setting_codex_assistant_detailed").val(gSettings.codexAssistantDetailedPrompt);
+	$("#ils_setting_codex_assistant_keywords").val(gSettings.codexAssistantKeywordsPrompt);
+	$("#ils_setting_codex_assistant_abstract").val(gSettings.codexAssistantAbstractPrompt);
 	$("#ils_setting_search_msg_depth").val(gSettings.searchMsgDepth);
 	$("#ils_setting_auto_search_msg_depth").val(gSettings.autoSearchMessageDepth);
 	$("#ils_setting_auto_search_staleness_depth").val(gSettings.autoSearchStalenessDepth);
@@ -742,6 +792,46 @@ export async function UpdateSettingsUI()
 		ShowError("Failed to populate search connection profile dropdown.", e)
 	}
 
+	// Codex assistant profile dropdown
+	try
+	{
+		const assistantDropdown = $("#ils_setting_codex_assistant_profile");
+		if (assistantDropdown && assistantDropdown.length)
+		{
+			assistantDropdown.empty();
+			assistantDropdown.append($('<option>', { value: '<None>', text: '<None>' }));
+
+			const profileList = JSON.parse(profileListRes.pipe);
+
+			if (Array.isArray(profileList))
+			{
+				for (const profName of profileList)
+					assistantDropdown.append($('<option>', { value: profName, text: profName }));
+			}
+
+			if (gSettings.codexAssistantProfileName && gSettings.codexAssistantProfileName !== "<None>" && profileList && profileList.includes(gSettings.codexAssistantProfileName))
+			{
+				assistantDropdown.val(gSettings.codexAssistantProfileName);
+			}
+			else if (gSettings.codexAssistantProfileName !== "<None>")
+			{
+				const missingProfile = gSettings.codexAssistantProfileName;
+				gSettings.codexAssistantProfileName = "<None>";
+				assistantDropdown.val("<None>");
+				stContext.saveSettingsDebounced();
+				ShowWarning("Selected Codex Assistant Connection Profile: '" + missingProfile + "' not found.\nReverted to <None>.");
+			}
+			else
+			{
+				assistantDropdown.val("<None>");
+			}
+		}
+	}
+	catch (e)
+	{
+		ShowError("Failed to populate codex assistant connection profile dropdown.", e)
+	}
+
 	const presetManager = stContext.getPresetManager();
 	const apiMode = stContext.mainApi?.toLowerCase();
 
@@ -822,6 +912,12 @@ export function SetupOnSettingChangeEvents()
 	$("#ils_setting_search_prompt").on("input", Debounce(OnSettingChanged, 500));
 	$("#ils_setting_codex_search_prompt").on("input", Debounce(OnSettingChanged, 500));
 	$("#ils_setting_codex_mode_prompt").on("input", Debounce(OnSettingChanged, 500));
+	$("#ils_setting_codex_assistant_profile").on("input", OnSettingChanged);
+	$("#ils_setting_codex_assistant_title").on("input", Debounce(OnSettingChanged, 500));
+	$("#ils_setting_codex_assistant_short").on("input", Debounce(OnSettingChanged, 500));
+	$("#ils_setting_codex_assistant_detailed").on("input", Debounce(OnSettingChanged, 500));
+	$("#ils_setting_codex_assistant_keywords").on("input", Debounce(OnSettingChanged, 500));
+	$("#ils_setting_codex_assistant_abstract").on("input", Debounce(OnSettingChanged, 500));
 	$("#ils_setting_search_profile").on("input", OnSettingChanged);
 	$("#ils_setting_search_msg_depth").on("input", OnSettingChanged);
 	$("#ils_setting_auto_search_msg_depth").on("input", OnSettingChanged);

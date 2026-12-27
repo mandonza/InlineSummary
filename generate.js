@@ -341,6 +341,144 @@ export function MakeSearchPrompt(scenes, contextMessages, ilsSettings)
 }
 
 // =========================
+// Codex AI Assistant
+// =========================
+
+// Field guidance descriptions for the codex assistant, with defaults.
+function GetCodexAssistantFieldDescription(field, ilsSettings)
+{
+	const settingKey = {
+		title: "codexAssistantTitlePrompt",
+		short: "codexAssistantShortPrompt",
+		detailed: "codexAssistantDetailedPrompt",
+		keywords: "codexAssistantKeywordsPrompt",
+		abstract: "codexAssistantAbstractPrompt",
+	}[field];
+
+	const value = settingKey ? ilsSettings?.[settingKey] : "";
+	return (typeof value === "string" && value.trim() !== "") ? value.trim() : "";
+}
+
+// App-locked response structure instruction for the codex assistant.
+export function BuildCodexAssistantStructureInstruction(ilsSettings)
+{
+	return [
+		"Respond with a single JSON object and nothing else. No markdown, no code fences, no commentary.",
+		'Format: {"Title": "...", "Short": "...", "Detailed": "...", "Keywords": "...", "Abstract": "..."}',
+		"",
+		'"Title": ' + GetCodexAssistantFieldDescription("title", ilsSettings),
+		'"Short": ' + GetCodexAssistantFieldDescription("short", ilsSettings),
+		'"Detailed": ' + GetCodexAssistantFieldDescription("detailed", ilsSettings),
+		'"Keywords": ' + GetCodexAssistantFieldDescription("keywords", ilsSettings),
+		'"Abstract": ' + GetCodexAssistantFieldDescription("abstract", ilsSettings),
+		"",
+		'Base every field strictly on the information found in the chat context and the instruction. If the context contains no information about the requested entry, still produce your best possible entry following the instruction.',
+		'Every value must be a single JSON string on one line: any newline inside a value is written as the two-character sequence \\n (e.g. "Line one.\\nLine two."), never as a real line break.',
+		'Quotes inside a value are written as \\".',
+	].join("\n");
+}
+
+// Composes the codex assistant prompt. `contextMessages` is all visible chat
+// content, `currentCodexText` is the composed block of currently injected
+// entries (may be empty), `instruction` is the user's request.
+export function MakeCodexAssistantPrompt(contextMessages, currentCodexText, instruction, ilsSettings)
+{
+	const parts = [];
+
+	parts.push("You will be given the recent chat of a roleplay or story, the Codex entries that are currently active in it, and an instruction asking you to compose a new Codex entry.");
+	parts.push("Your task is to gather all information relevant to the instruction from the chat context and compose the new entry, without duplicating what the current Codex entries already cover.");
+
+	const fieldLines = ["title", "short", "detailed", "keywords", "abstract"]
+		.map(field => `"${field.charAt(0).toUpperCase() + field.slice(1)}": ` + GetCodexAssistantFieldDescription(field, ilsSettings))
+		.join("\n");
+	parts.push("Field composition guidance:\n" + fieldLines);
+
+	// Recent chat context
+	let contextText = "";
+	for (const msg of contextMessages)
+		contextText += msg.content + "\n";
+
+	parts.push("<Chat_Context>\n" + contextText.trim() + "\n</Chat_Context>");
+
+	// Currently injected entries for deduplication/consistency
+	parts.push("<Current_Codex>\n" + (currentCodexText.trim() !== "" ? currentCodexText.trim() : "(no entries currently injected)") + "\n</Current_Codex>");
+
+	// User instruction
+	parts.push("<Instruction>\n" + instruction.trim() + "\n</Instruction>");
+
+	// App-locked structure instruction
+	parts.push(BuildCodexAssistantStructureInstruction(ilsSettings));
+
+	return AppendPostHistoryInstructions([{
+		content: parts.join("\n\n"),
+		role: "user",
+	}], ilsSettings);
+}
+
+// Tolerant parser for the codex assistant response. Returns the entry data
+// object, or null on total failure.
+export function ParseCodexAssistantResponse(rawText)
+{
+	let candidate = String(rawText ?? "").trim();
+
+	// Strip a wrapping code fence if present
+	const fenceMatch = candidate.match(/^```[a-zA-Z0-9_-]*\s*\n([\s\S]*?)\n?\s*```$/);
+	if (fenceMatch)
+		candidate = fenceMatch[1].trim();
+
+	const readFields = (obj) =>
+	{
+		const getField = (key) =>
+		{
+			for (const k of Object.keys(obj))
+			{
+				if (k.toLowerCase() === key)
+					return (typeof obj[k] === "string") ? obj[k].trim() : "";
+			}
+			return "";
+		};
+
+		const result = {
+			title: getField("title"),
+			short: getField("short"),
+			detailed: getField("detailed"),
+			keywords: getField("keywords"),
+			abstract: getField("abstract"),
+		};
+
+		if (!result.title && !result.short && !result.detailed && !result.keywords && !result.abstract)
+			return null;
+
+		return result;
+	};
+
+	// Direct JSON parse
+	try
+	{
+		const obj = JSON.parse(candidate);
+		if (obj && typeof obj === "object" && !Array.isArray(obj))
+			return readFields(obj);
+	}
+	catch { /* fall through */ }
+
+	// Slice first '{' ... last '}'
+	const start = candidate.indexOf("{");
+	const end = candidate.lastIndexOf("}");
+	if (start !== -1 && end > start)
+	{
+		try
+		{
+			const obj = JSON.parse(candidate.slice(start, end + 1));
+			if (obj && typeof obj === "object" && !Array.isArray(obj))
+				return readFields(obj);
+		}
+		catch { /* fall through */ }
+	}
+
+	return null;
+}
+
+// =========================
 // Codex AI Search
 // =========================
 
