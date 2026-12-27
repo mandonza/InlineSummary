@@ -20,6 +20,7 @@ import
 
 import
 {
+	GetCurrentSettings,
 	GetCodexAutoSearchMode,
 	SetCodexAutoSearchMode,
 } from './settings.js';
