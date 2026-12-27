@@ -485,7 +485,10 @@ async function RunAssistantGeneration(stContext, ilsInstance, ilsSettings, profi
 				? promptMsg.map(msg => msg.content).join("\n")
 				: promptMsg;
 
-			const result = await stContext.ConnectionManagerRequestService.sendRequest(profile.id, prompt, maxTokens);
+			const result = await stContext.ConnectionManagerRequestService.sendRequest(
+				profile.id, prompt, maxTokens, undefined,
+				// Maximum reasoning on all extension requests
+				{ reasoning_effort: "max", include_reasoning: true });
 			responseText = String(result?.content ?? "");
 		}
 		else
@@ -571,7 +574,7 @@ export async function RunCodexAssistant(instruction)
 
 		const contextMessages = CollectVisibleContext(stContext);
 		const currentCodexText = GetCodexInjectionText(stContext);
-		const responseText = await RunAssistantGeneration(stContext, ilsInstance, ilsSettings, ilsSettings.codexAssistantProfileName, MakeCodexAssistantPrompt(contextMessages, currentCodexText, trimmed, ilsSettings), 2048);
+		const responseText = await RunAssistantGeneration(stContext, ilsInstance, ilsSettings, ilsSettings.codexAssistantProfileName, MakeCodexAssistantPrompt(contextMessages, currentCodexText, trimmed, ilsSettings), 4096);
 
 		const entryData = ParseCodexAssistantResponse(responseText);
 		if (!entryData)
@@ -1165,7 +1168,7 @@ async function OpenCodexEntryEditorInner(uid, prefill = null)
 
 				const contextMessages = CollectVisibleContext(stContext);
 				const currentCodexText = GetCodexInjectionText(stContext, uid);
-				const responseText = await RunAssistantGeneration(stContext, ilsInstance, ilsSettings, ilsSettings.codexAssistantProfileName, MakeCodexAssistantEditPrompt(entry, contextMessages, currentCodexText, instruction, ilsSettings), 2048);
+				const responseText = await RunAssistantGeneration(stContext, ilsInstance, ilsSettings, ilsSettings.codexAssistantProfileName, MakeCodexAssistantEditPrompt(entry, contextMessages, currentCodexText, instruction, ilsSettings), 4096);
 
 				const result = ParseCodexAssistantResponse(responseText);
 				if (!result)

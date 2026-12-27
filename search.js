@@ -350,7 +350,7 @@ async function GenerateSearchResponseViaService(stContext, ilsSettings, promptMs
 	if (!profile)
 		throw new Error(`Connection profile '${ilsSettings.searchProfileName}' not found.`);
 
-	const maxTokens = (ilsSettings.tokenLimit > 0) ? ilsSettings.tokenLimit : 1024;
+	const maxTokens = (ilsSettings.tokenLimit > 0) ? ilsSettings.tokenLimit : 4096;
 
 	// Text completion profiles take a single prompt string, chat completion takes messages
 	const isTextGen = profile.api === "textgenerationwebui";
@@ -358,7 +358,10 @@ async function GenerateSearchResponseViaService(stContext, ilsSettings, promptMs
 		? promptMsg.map(msg => msg.content).join("\n")
 		: promptMsg;
 
-	const result = await stContext.ConnectionManagerRequestService.sendRequest(profile.id, prompt, maxTokens);
+	const result = await stContext.ConnectionManagerRequestService.sendRequest(
+		profile.id, prompt, maxTokens, undefined,
+		// Maximum reasoning on all extension requests
+		{ reasoning_effort: "max", include_reasoning: true });
 	return String(result?.content ?? "");
 }
 
@@ -620,13 +623,16 @@ export async function RunCodexEntrySearch(isAuto = false)
 				if (!profile)
 					throw new Error(`Connection profile '${ilsSettings.searchProfileName}' not found.`);
 
-				const maxTokens = (ilsSettings.tokenLimit > 0) ? ilsSettings.tokenLimit : 1024;
+				const maxTokens = (ilsSettings.tokenLimit > 0) ? ilsSettings.tokenLimit : 4096;
 				const isTextGen = (stContext.mainApi ?? "").toLowerCase() !== "openai";
 				const prompt = isTextGen
 					? promptMsg.map(msg => msg.content).join("\n")
 					: promptMsg;
 
-				const result = await stContext.ConnectionManagerRequestService.sendRequest(profile.id, prompt, maxTokens);
+				const result = await stContext.ConnectionManagerRequestService.sendRequest(
+					profile.id, prompt, maxTokens, undefined,
+					// Maximum reasoning on all extension requests
+					{ reasoning_effort: "max", include_reasoning: true });
 				responseText = String(result?.content ?? "");
 			}
 			else
